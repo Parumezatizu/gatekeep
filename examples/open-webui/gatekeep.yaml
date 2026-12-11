@@ -1,0 +1,166 @@
+version: "1.0"
+
+server:
+  proxy_listen: "0.0.0.0:8110"
+  admin_listen: "0.0.0.0:8111"
+  max_body_bytes: 20971520 # 20 MiB for Open WebUI document / image attachments
+  read_timeout_seconds: 60
+  write_timeout_seconds: 300 # Supports long-lived SSE chat completions & WebSockets
+
+storage:
+  sqlite_path: "/app/data/gatekeep.db"
+  audit_retention_days: 90
+
+currency:
+  usd_to_jpy: 152.0
+
+auth:
+  enabled: true
+  jwt_secret: "gk-openwebui-hmac-secret-replace-in-prod-32bytes!"
+  session_ttl_hours: 24
+  allow_anonymous_health: true
+  admin_console_require_login: true
+  local_users:
+    - username: "admin@example.com"
+      bootstrap_password: "change-me-webui-admin-2026"
+      role: "admin"
+      tenant_id: "corporate-chat"
+  oidc:
+    enabled: false # Enable for 1-click Google Workspace / Keycloak / Okta / Authentik login
+    provider_name: "Corporate SSO (Google / Keycloak / Okta)"
+    issuer_url: "https://sso.example.com/realms/corporate"
+    client_id: "gatekeep-open-webui"
+    client_secret: ""
+    redirect_url: "http://127.0.0.1:8111/admin/api/auth/oidc/callback"
+    scopes: ["openid", "profile", "email"]
+    default_role: "developer"
+    default_tenant: "corporate-chat"
+
+# Route Open WebUI API, Socket.IO WebSockets (/ws/*), and SPA UI (/) to open-webui:8080
+upstreams:
+  - name: "open-webui-chat-api"
+    path_prefix: "/api"
+    target_url: "http://open-webui:8080"
+    strip_prefix: false
+    timeout_seconds: 300
+  - name: "open-webui-ollama-proxy"
+    path_prefix: "/ollama"
+    target_url: "http://open-webui:8080"
+    strip_prefix: false
+    timeout_seconds: 300
+  - name: "open-webui-app"
+    path_prefix: "/"
+    target_url: "http://open-webui:8080"
+    strip_prefix: false
+    timeout_seconds: 300
+
+rbac:
+  roles:
+    admin:
+      allowed_prefixes: ["/*"]
+      allowed_methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
+      allowed_models: ["*"]
+      rpm_limit: 600
+    developer:
+      allowed_prefixes: ["/*"]
+      denied_prefixes: ["/api/v1/admin/*", "/api/v1/configs/*", "/ollama/api/pull*", "/ollama/api/delete*"]
+      allowed_methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
+      allowed_models: ["gpt-4o", "gpt-4o-mini", "claude-3-7-sonnet", "gemini-2.5-pro", "llama3.3", "*"]
+      rpm_limit: 180
+    viewer:
+      allowed_prefixes: ["/*"]
+      denied_prefixes: ["/api/v1/admin/*", "/api/v1/configs/*", "/api/v1/users/*", "/ollama/api/pull*", "/ollama/api/delete*"]
+      allowed_methods: ["GET", "POST", "OPTIONS", "HEAD"]
+      allowed_models: ["gpt-4o-mini", "gemini-2.5-flash", "llama3.3"]
+      rpm_limit: 60
+
+dlp:
+  enabled: true
+  mode: "redact"
+  scan_requests: true
+  rules:
+    - id: "OPENAI_KEY"
+      name: "OpenAI API Key"
+      category: "secret"
+      enabled: true
+      builtin: "openai_api_key"
+    - id: "ANTHROPIC_KEY"
+      name: "Anthropic API Key"
+      category: "secret"
+      enabled: true
+      builtin: "anthropic_api_key"
+    - id: "AWS_ACCESS_KEY"
+      name: "AWS IAM Access Key ID"
+      category: "secret"
+      enabled: true
+      builtin: "aws_access_key"
+    - id: "GITHUB_TOKEN"
+      name: "GitHub Personal/App Token"
+      category: "secret"
+      enabled: true
+      builtin: "github_token"
+    - id: "PEM_PRIVATE_KEY"
+      name: "PEM Private Key"
+      category: "secret"
+      enabled: true
+      builtin: "pem_private_key"
+    - id: "CREDIT_CARD"
+      name: "Credit Card Number (Luhn Verified)"
+      category: "pii"
+      enabled: true
+      builtin: "credit_card"
+    - id: "JP_MY_NUMBER"
+      name: "Japanese Individual Number (My Number)"
+      category: "pii"
+      enabled: true
+      builtin: "jp_my_number"
+    - id: "JP_PHONE"
+      name: "Japanese Phone Number"
+      category: "pii"
+      enabled: true
+      builtin: "jp_phone"
+    - id: "EMAIL"
+      name: "Email Address"
+      category: "pii"
+      enabled: true
+      builtin: "email"
+
+breaker:
+  enabled: true
+  identical_threshold: 5
+  window_seconds: 30
+  burst_max_requests: 40
+  burst_window_seconds: 10
+  cooldown_seconds: 20
+
+models:
+  gpt-4o:
+    input_usd_per_1m: 2.50
+    output_usd_per_1m: 10.00
+  gpt-4o-mini:
+    input_usd_per_1m: 0.15
+    output_usd_per_1m: 0.60
+  claude-3-7-sonnet:
+    input_usd_per_1m: 3.00
+    output_usd_per_1m: 15.00
+  llama3.3:
+    input_usd_per_1m: 0.00
+    output_usd_per_1m: 0.00
+  default:
+    input_usd_per_1m: 1.00
+    output_usd_per_1m: 3.00
+
+tenants:
+  - id: "corporate-chat"
+    name: "Company-Wide AI Workspace"
+    daily_token_limit: 5000000
+    monthly_token_limit: 100000000
+    daily_usd_limit: 50.00
+    monthly_usd_limit: 1000.00
+
+bootstrap_keys:
+  - label: "Employee SSO / CLI Key (alice@example.com)"
+    raw_key: "gk_live_webui_alice_1234567890abcdef12345678"
+    user_id: "alice@example.com"
+    tenant_id: "corporate-chat"
+    role: "developer"

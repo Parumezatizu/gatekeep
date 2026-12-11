@@ -1,0 +1,8 @@
+bin/
+data/*.db
+data/*.db-shm
+data/*.db-wal
+web/node_modules/
+*.log
+*.pid
+.env

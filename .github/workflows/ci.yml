@@ -1,0 +1,57 @@
+name: GateKeep CI
+
+on:
+  push:
+    branches: ["main", "master", "release/**"]
+  pull_request:
+    branches: ["main", "master"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-build-and-test:
+    name: Web SPA + Pure-Go Race Tests + Hardened Docker Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+
+      - name: Set up Go toolchain
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: "go.mod"
+          check-latest: true
+          cache: true
+
+      - name: Build & Typecheck Embedded Admin Console (web/)
+        run: |
+          cd web
+          npm ci
+          npx tsc --noEmit
+          npm run build
+
+      - name: Run Go Static Analysis (go vet)
+        run: go vet ./...
+
+      - name: Run Go Test Suite with Race Detector
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -v ./...
+
+      - name: Verify Pure-Go Static Single-Binary Compilation (CGO_ENABLED=0)
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" ./cmd/gatekeep
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" ./cmd/mock-upstream
+
+      - name: Verify Multi-Stage Hardened Docker Image Build
+        run: docker build -t gatekeep:ci-verify .

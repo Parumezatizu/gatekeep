@@ -1,0 +1,42 @@
+{
+  "added_p50_ms": 8.217,
+  "added_p95_ms": 17.268,
+  "added_p99_ms": 20.144000000000002,
+  "concurrency": 16,
+  "requests_per_scenario": 1000,
+  "results": [
+    {
+      "name": "Direct Upstream (No Proxy)",
+      "total_requests": 1000,
+      "successes": 1000,
+      "duration_ms": 26.593,
+      "rps": 37603.60074030961,
+      "p50_ms": 0.299,
+      "p95_ms": 1.018,
+      "p99_ms": 1.656,
+      "avg_ms": 0.39662000000000036
+    },
+    {
+      "name": "GateKeep Full Pipeline (Auth+RBAC+Breaker+DLP+Quota+SQLite WAL)",
+      "total_requests": 1000,
+      "successes": 1000,
+      "duration_ms": 585.856,
+      "rps": 1706.9028124376484,
+      "p50_ms": 8.516,
+      "p95_ms": 17.567,
+      "p99_ms": 21.8,
+      "avg_ms": 9.279685999999995
+    },
+    {
+      "name": "GateKeep Full Pipeline + Active Multi-Secret \u0026 Luhn Redaction",
+      "total_requests": 1000,
+      "successes": 1000,
+      "duration_ms": 660.337,
+      "rps": 1514.3770925350323,
+      "p50_ms": 9.717,
+      "p95_ms": 18.949,
+      "p99_ms": 24.497,
+      "avg_ms": 10.471324000000008
+    }
+  ]
+}

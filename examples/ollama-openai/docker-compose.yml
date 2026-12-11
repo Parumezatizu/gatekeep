@@ -1,0 +1,57 @@
+# GateKeep + Local Ollama (:11434) + Cloud OpenAI Unified Gateway
+# Turns a raw, unauthenticated local Ollama GPU server into a multi-tenant,
+# API-key-authenticated, RBAC-guarded, DLP-filtered, audited enterprise endpoint in 10s!
+
+services:
+  gatekeep:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: gatekeep:latest
+    container_name: gatekeep-ollama
+    command: ["/usr/local/bin/gatekeep", "-config", "/etc/gatekeep/gatekeep.yaml"]
+    ports:
+      - "0.0.0.0:8110:8110" # Protected /v1/* & /api/* (Ollama) + /openai/v1/* (Cloud OpenAI)
+      - "0.0.0.0:8111:8111" # GateKeep Admin Console & Live Audit UI
+    volumes:
+      - ./gatekeep.yaml:/etc/gatekeep/gatekeep.yaml:ro
+      - gatekeep_ollama_data:/app/data
+    environment:
+      - GATEKEEP_JWT_SECRET=${GATEKEEP_JWT_SECRET:-change-me-in-prod-ollama-gatekeep-32bytes!}
+    networks:
+      - public_edge
+      - ollama_internal
+    depends_on:
+      - ollama
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    # CRITICAL: Port 11434 is NOT exposed to the host! Raw Ollama has no authentication;
+    # keeping it on `ollama_internal` forces every call through GateKeep's Auth + RBAC + DLP.
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - ollama_internal
+    restart: unless-stopped
+    # Uncomment below to pass NVIDIA GPUs on Linux hosts with nvidia-container-toolkit:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+networks:
+  public_edge:
+  ollama_internal:
+
+volumes:
+  gatekeep_ollama_data:
+  ollama_models:

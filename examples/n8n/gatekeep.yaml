@@ -1,0 +1,178 @@
+version: "1.0"
+
+server:
+  proxy_listen: "0.0.0.0:8110"
+  admin_listen: "0.0.0.0:8111"
+  max_body_bytes: 10485760 # 10 MiB webhook & workflow payload guard
+  read_timeout_seconds: 60
+  write_timeout_seconds: 300
+
+storage:
+  sqlite_path: "/app/data/gatekeep.db"
+  audit_retention_days: 60
+
+currency:
+  usd_to_jpy: 152.0
+
+auth:
+  enabled: true
+  jwt_secret: "gk-n8n-hmac-secret-replace-in-production-32bytes!!"
+  session_ttl_hours: 24
+  allow_anonymous_health: true
+  admin_console_require_login: true
+  local_users:
+    - username: "admin"
+      bootstrap_password: "change-me-n8n-admin-2026"
+      role: "admin"
+      tenant_id: "ops-automation"
+  oidc:
+    enabled: false
+    provider_name: "Enterprise OIDC SSO"
+    issuer_url: "https://sso.example.com/realms/automation"
+    client_id: "gatekeep-n8n"
+    client_secret: ""
+    redirect_url: "http://127.0.0.1:8111/admin/api/auth/oidc/callback"
+    scopes: ["openid", "profile", "email"]
+    default_role: "developer"
+    default_tenant: "ops-automation"
+
+# Route webhooks, REST API, and n8n Editor UI + WebSocket (/rest/push) to n8n:5678
+upstreams:
+  - name: "n8n-webhooks"
+    path_prefix: "/webhook"
+    target_url: "http://n8n:5678"
+    strip_prefix: false
+    timeout_seconds: 120
+  - name: "n8n-api"
+    path_prefix: "/api/v1"
+    target_url: "http://n8n:5678"
+    strip_prefix: false
+    timeout_seconds: 120
+  - name: "n8n-editor-ws"
+    path_prefix: "/"
+    target_url: "http://n8n:5678"
+    strip_prefix: false
+    timeout_seconds: 300
+
+rbac:
+  roles:
+    admin:
+      allowed_prefixes: ["/*"]
+      allowed_methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
+      allowed_models: ["*"]
+      rpm_limit: 600
+    developer:
+      allowed_prefixes: ["/*"]
+      denied_prefixes: ["/api/v1/users*", "/rest/settings*"]
+      allowed_methods: ["GET", "POST", "PUT", "PATCH", "OPTIONS", "HEAD"]
+      allowed_models: ["*"]
+      rpm_limit: 240
+    # Strict Webhook Caller Role: can ONLY trigger /webhook/*, blocked from n8n Editor & /api/v1/*
+    viewer:
+      allowed_prefixes: ["/webhook/*"]
+      denied_prefixes: ["/api/v1/*", "/rest/*"]
+      allowed_methods: ["GET", "POST", "OPTIONS", "HEAD"]
+      allowed_models: ["*"]
+      rpm_limit: 120
+
+dlp:
+  enabled: true
+  mode: "redact"
+  scan_requests: true
+  rules:
+    - id: "OPENAI_KEY"
+      name: "OpenAI API Key"
+      category: "secret"
+      enabled: true
+      builtin: "openai_api_key"
+    - id: "ANTHROPIC_KEY"
+      name: "Anthropic API Key"
+      category: "secret"
+      enabled: true
+      builtin: "anthropic_api_key"
+    - id: "GITHUB_TOKEN"
+      name: "GitHub Personal/App Token"
+      category: "secret"
+      enabled: true
+      builtin: "github_token"
+    - id: "AWS_ACCESS_KEY"
+      name: "AWS IAM Access Key ID"
+      category: "secret"
+      enabled: true
+      builtin: "aws_access_key"
+    - id: "BEARER_TOKEN"
+      name: "Embedded Bearer / JWT Secret"
+      category: "secret"
+      enabled: true
+      builtin: "bearer_token"
+    - id: "PEM_PRIVATE_KEY"
+      name: "PEM Private Key"
+      category: "secret"
+      enabled: true
+      builtin: "pem_private_key"
+    - id: "CREDIT_CARD"
+      name: "Credit Card Number (Luhn Verified)"
+      category: "pii"
+      enabled: true
+      builtin: "credit_card"
+    - id: "JP_MY_NUMBER"
+      name: "Japanese Individual Number (My Number)"
+      category: "pii"
+      enabled: true
+      builtin: "jp_my_number"
+    - id: "JP_PHONE"
+      name: "Japanese Phone Number"
+      category: "pii"
+      enabled: true
+      builtin: "jp_phone"
+    - id: "EMAIL"
+      name: "Email Address"
+      category: "pii"
+      enabled: true
+      builtin: "email"
+
+# Stop recursive n8n webhook self-trigger storms and runaway AI Agent nodes immediately
+breaker:
+  enabled: true
+  identical_threshold: 4
+  window_seconds: 20
+  burst_max_requests: 30
+  burst_window_seconds: 10
+  cooldown_seconds: 30
+
+models:
+  gpt-4o:
+    input_usd_per_1m: 2.50
+    output_usd_per_1m: 10.00
+  gpt-4o-mini:
+    input_usd_per_1m: 0.15
+    output_usd_per_1m: 0.60
+  default:
+    input_usd_per_1m: 1.00
+    output_usd_per_1m: 3.00
+
+tenants:
+  - id: "ops-automation"
+    name: "n8n Workflow Engineering"
+    daily_token_limit: 3000000
+    monthly_token_limit: 60000000
+    daily_usd_limit: 30.00
+    monthly_usd_limit: 600.00
+  - id: "external-webhooks"
+    name: "External Webhook Producers"
+    daily_token_limit: 500000
+    monthly_token_limit: 10000000
+    daily_usd_limit: 5.00
+    monthly_usd_limit: 100.00
+
+bootstrap_keys:
+  - label: "n8n Automation Builder (Developer)"
+    raw_key: "gk_live_n8n_dev_99887766554433221100ffeedd"
+    user_id: "automation-eng@example.com"
+    tenant_id: "ops-automation"
+    role: "developer"
+  - label: "External Webhook Caller (Scoped to /webhook/*)"
+    raw_key: "gk_live_n8n_whk_aabbccddeeff00112233445566"
+    user_id: "slack-webhook@example.com"
+    tenant_id: "external-webhooks"
+    role: "viewer"

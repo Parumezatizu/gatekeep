@@ -1,0 +1,64 @@
+# GateKeep Quickstart Stack — Zero External DB / Zero Redis Required
+# Usage:
+#   docker compose up -d --build
+#
+# Endpoints:
+#   - Proxy Ingress (HTTP / SSE / WS): http://127.0.0.1:8110
+#   - Admin Console & Live Audit UI:   http://127.0.0.1:8111
+#   - Mock OpenAI/Dify/n8n Upstream:   http://127.0.0.1:8112
+
+services:
+  gatekeep:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gatekeep:latest
+    container_name: gatekeep
+    command: ["/usr/local/bin/gatekeep", "-config", "/app/gatekeep.yaml"]
+    ports:
+      - "0.0.0.0:8110:8110"
+      - "0.0.0.0:8111:8111"
+      - "0.0.0.0:8112:8112"
+    volumes:
+      - gatekeep_data:/app/data
+    environment:
+      - TZ=UTC
+      - GATEKEEP_JWT_SECRET=${GATEKEEP_JWT_SECRET:-gk-default-hmac-secret-change-in-production-32bytes!}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8111/admin/api/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  mock-upstream:
+    image: gatekeep:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gatekeep-mock-upstream
+    # Shares loopback namespace with gatekeep so default 127.0.0.1:8112 upstreams work out-of-the-box
+    network_mode: "service:gatekeep"
+    depends_on:
+      gatekeep:
+        condition: service_started
+    command: ["/usr/local/bin/mock-upstream", "-listen", "0.0.0.0:8112"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8112/v1/models >/dev/null 2>&1 || nc -z 127.0.0.1 8112"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+    restart: unless-stopped
+
+volumes:
+  gatekeep_data:

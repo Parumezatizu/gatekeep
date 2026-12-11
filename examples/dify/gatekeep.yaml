@@ -1,0 +1,175 @@
+version: "1.0"
+
+server:
+  proxy_listen: "0.0.0.0:8110"
+  admin_listen: "0.0.0.0:8111"
+  max_body_bytes: 15728640 # 15 MiB for Dify RAG context payloads
+  read_timeout_seconds: 60
+  write_timeout_seconds: 300 # Supports long-running Dify Agent / Workflow SSE streams
+
+storage:
+  sqlite_path: "/app/data/gatekeep.db"
+  audit_retention_days: 90
+
+currency:
+  usd_to_jpy: 152.0
+
+auth:
+  enabled: true
+  jwt_secret: "gk-dify-hmac-secret-replace-in-production-32bytes!"
+  session_ttl_hours: 24
+  allow_anonymous_health: true
+  admin_console_require_login: true
+  local_users:
+    - username: "admin"
+      bootstrap_password: "change-me-dify-admin-2026"
+      role: "admin"
+      tenant_id: "ai-platform"
+  oidc:
+    enabled: false # Set to true once Keycloak / Google / Okta / Authentik credentials are configured
+    provider_name: "Corporate OIDC SSO"
+    issuer_url: "https://sso.example.com/realms/ai-platform"
+    client_id: "gatekeep-dify"
+    client_secret: ""
+    redirect_url: "http://127.0.0.1:8111/admin/api/auth/oidc/callback"
+    scopes: ["openid", "profile", "email"]
+    default_role: "developer"
+    default_tenant: "product-builders"
+
+# Route Dify Service APIs (/v1/*), Studio Console APIs (/console/api/*), and Web UI (/)
+upstreams:
+  - name: "dify-service-api"
+    path_prefix: "/v1"
+    target_url: "http://dify-api:5001"
+    strip_prefix: false
+    timeout_seconds: 180
+  - name: "dify-console-api"
+    path_prefix: "/console/api"
+    target_url: "http://dify-api:5001"
+    strip_prefix: false
+    timeout_seconds: 120
+  - name: "dify-files"
+    path_prefix: "/files"
+    target_url: "http://dify-api:5001"
+    strip_prefix: false
+    timeout_seconds: 120
+  - name: "dify-web-studio"
+    path_prefix: "/"
+    target_url: "http://dify-web:3000"
+    strip_prefix: false
+    timeout_seconds: 60
+
+rbac:
+  roles:
+    admin:
+      allowed_prefixes: ["/*"]
+      allowed_methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
+      allowed_models: ["*"]
+      rpm_limit: 600
+    developer:
+      allowed_prefixes: ["/*"]
+      denied_prefixes: ["/console/api/system/*", "/console/api/workspaces/current/members/*/delete"]
+      allowed_methods: ["GET", "POST", "PUT", "PATCH", "OPTIONS", "HEAD"]
+      allowed_models: ["*"]
+      rpm_limit: 240
+    viewer:
+      allowed_prefixes: ["/v1/chat-messages", "/v1/parameters", "/v1/meta", "/"]
+      denied_prefixes: ["/console/api/*", "/v1/datasets/*"]
+      allowed_methods: ["GET", "POST", "HEAD", "OPTIONS"]
+      allowed_models: ["gpt-4o-mini", "gemini-2.5-flash"]
+      rpm_limit: 60
+
+dlp:
+  enabled: true
+  mode: "redact"
+  scan_requests: true
+  rules:
+    - id: "OPENAI_KEY"
+      name: "OpenAI API Key"
+      category: "secret"
+      enabled: true
+      builtin: "openai_api_key"
+    - id: "ANTHROPIC_KEY"
+      name: "Anthropic API Key"
+      category: "secret"
+      enabled: true
+      builtin: "anthropic_api_key"
+    - id: "AWS_ACCESS_KEY"
+      name: "AWS IAM Access Key ID"
+      category: "secret"
+      enabled: true
+      builtin: "aws_access_key"
+    - id: "GITHUB_TOKEN"
+      name: "GitHub Token"
+      category: "secret"
+      enabled: true
+      builtin: "github_token"
+    - id: "PEM_PRIVATE_KEY"
+      name: "PEM Private Key"
+      category: "secret"
+      enabled: true
+      builtin: "pem_private_key"
+    - id: "CREDIT_CARD"
+      name: "Credit Card (Luhn Verified)"
+      category: "pii"
+      enabled: true
+      builtin: "credit_card"
+    - id: "JP_MY_NUMBER"
+      name: "Japanese Individual Number (My Number)"
+      category: "pii"
+      enabled: true
+      builtin: "jp_my_number"
+    - id: "JP_PHONE"
+      name: "Japanese Phone Number"
+      category: "pii"
+      enabled: true
+      builtin: "jp_phone"
+    - id: "EMAIL"
+      name: "Email Address"
+      category: "pii"
+      enabled: true
+      builtin: "email"
+
+# Halt runaway Dify Agent / Workflow tool-retry loops before burning LLM budget
+breaker:
+  enabled: true
+  identical_threshold: 4
+  window_seconds: 30
+  burst_max_requests: 35
+  burst_window_seconds: 10
+  cooldown_seconds: 30
+
+models:
+  gpt-4o:
+    input_usd_per_1m: 2.50
+    output_usd_per_1m: 10.00
+  gpt-4o-mini:
+    input_usd_per_1m: 0.15
+    output_usd_per_1m: 0.60
+  claude-3-7-sonnet:
+    input_usd_per_1m: 3.00
+    output_usd_per_1m: 15.00
+  default:
+    input_usd_per_1m: 1.00
+    output_usd_per_1m: 3.00
+
+tenants:
+  - id: "ai-platform"
+    name: "AI Platform Core Team"
+    daily_token_limit: 5000000
+    monthly_token_limit: 100000000
+    daily_usd_limit: 50.00
+    monthly_usd_limit: 1000.00
+  - id: "product-builders"
+    name: "Dify App Builders"
+    daily_token_limit: 2000000
+    monthly_token_limit: 40000000
+    daily_usd_limit: 20.00
+    monthly_usd_limit: 400.00
+
+bootstrap_keys:
+  - label: "Dify Production App Client"
+    raw_key: "gk_live_dify_app_11223344556677889900aabb"
+    user_id: "dify-frontend@example.com"
+    tenant_id: "product-builders"
+    role: "developer"

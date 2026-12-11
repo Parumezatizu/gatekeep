@@ -1,0 +1,56 @@
+# GateKeep + n8n Workflow & AI Agent Protection Stack
+# Places GateKeep in front of n8n (:5678) with full WebSocket live-execution passthrough,
+# webhook RBAC isolation, DLP payload sanitization, and runaway webhook loop circuit breaking.
+
+services:
+  gatekeep:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: gatekeep:latest
+    container_name: gatekeep-n8n
+    command: ["/usr/local/bin/gatekeep", "-config", "/etc/gatekeep/gatekeep.yaml"]
+    ports:
+      - "0.0.0.0:8110:8110" # Protected n8n Editor UI (WebSocket-ready) + /webhook/* + /api/v1/*
+      - "0.0.0.0:8111:8111" # GateKeep Admin Console & Live Audit Stream
+    volumes:
+      - ./gatekeep.yaml:/etc/gatekeep/gatekeep.yaml:ro
+      - gatekeep_n8n_data:/app/data
+    environment:
+      - GATEKEEP_JWT_SECRET=${GATEKEEP_JWT_SECRET:-change-me-in-prod-n8n-gatekeep-32bytes!!}
+    networks:
+      - public_edge
+      - n8n_internal
+    depends_on:
+      - n8n
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: n8n
+    environment:
+      - N8N_HOST=127.0.0.1
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://127.0.0.1:8110/
+      - N8N_PROXY_HOPS=1
+      - GENERIC_TIMEZONE=${TZ:-Asia/Tokyo}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - n8n_internal
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  public_edge:
+  n8n_internal:
+
+volumes:
+  gatekeep_n8n_data:
+  n8n_data:

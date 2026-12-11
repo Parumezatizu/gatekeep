@@ -1,0 +1,28 @@
+# Git metadata and CI configs
+.git
+.gitignore
+.github
+
+# Local SQLite runtime databases & WAL files
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Pre-built local binaries & output artifacts
+bin/
+dist/
+out/
+gatekeep
+mock-upstream
+
+# Frontend dependencies & local Vite build artifacts (rebuilt cleanly in Stage 1)
+web/node_modules
+web/dist
+web/.vite
+
+# Documentation, screenshots, and deployment examples (not needed in image build context)
+docs/
+examples/
+*.md
+LICENSE

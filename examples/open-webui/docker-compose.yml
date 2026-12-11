@@ -1,0 +1,59 @@
+# GateKeep + Open WebUI Zero-Config Trusted-Header SSO Stack
+# GateKeep strips any spoofed X-GateKeep-* headers at ingress, authenticates users via
+# OIDC SSO / JWT / API Key, and injects verified `X-GateKeep-User` directly into
+# Open WebUI's native `WEBUI_AUTH_TRUSTED_EMAIL_HEADER=X-GateKeep-User`!
+
+services:
+  gatekeep:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: gatekeep:latest
+    container_name: gatekeep-open-webui
+    command: ["/usr/local/bin/gatekeep", "-config", "/etc/gatekeep/gatekeep.yaml"]
+    ports:
+      - "0.0.0.0:8110:8110" # Protected Open WebUI (HTTP + SSE + WebSocket /ws/socket.io)
+      - "0.0.0.0:8111:8111" # GateKeep Admin Console & Live DLP Audit Stream
+    volumes:
+      - ./gatekeep.yaml:/etc/gatekeep/gatekeep.yaml:ro
+      - gatekeep_webui_data:/app/data
+    environment:
+      - GATEKEEP_JWT_SECRET=${GATEKEEP_JWT_SECRET:-change-me-in-prod-webui-gatekeep-32bytes!}
+    networks:
+      - public_edge
+      - openwebui_internal
+    depends_on:
+      - open-webui
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    # IMPORTANT: Do NOT expose port 8080 on the host! Keeping open-webui on `openwebui_internal`
+    # guarantees only GateKeep can set the trusted `X-GateKeep-User` SSO header.
+    environment:
+      - WEBUI_AUTH=true
+      - WEBUI_AUTH_TRUSTED_EMAIL_HEADER=X-GateKeep-User
+      - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY:-change-me-openwebui-session-secret}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
+      - OPENAI_API_BASE_URLS=${OPENAI_API_BASE_URLS:-https://api.openai.com/v1}
+      - OPENAI_API_KEYS=${OPENAI_API_KEYS:-}
+    volumes:
+      - open_webui_data:/app/backend/data
+    networks:
+      - openwebui_internal
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  public_edge:
+  openwebui_internal:
+
+volumes:
+  gatekeep_webui_data:
+  open_webui_data:

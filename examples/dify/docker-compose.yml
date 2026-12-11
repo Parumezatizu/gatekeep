@@ -1,0 +1,118 @@
+# GateKeep + Dify Enterprise Protection Stack
+# Places GateKeep directly in front of Dify API (:5001) and Dify Web (:3000).
+# Dify containers remain isolated on `dify_internal` with zero host ports exposed;
+# all browser, webhook, and /v1/chat-messages traffic flows through GateKeep (:8110).
+
+services:
+  gatekeep:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: gatekeep:latest
+    container_name: gatekeep-dify
+    command: ["/usr/local/bin/gatekeep", "-config", "/etc/gatekeep/gatekeep.yaml"]
+    ports:
+      - "0.0.0.0:8110:8110" # Protected Dify UI + /v1/* + /console/api/*
+      - "0.0.0.0:8111:8111" # GateKeep Admin Console & Live DLP Audit Stream
+    volumes:
+      - ./gatekeep.yaml:/etc/gatekeep/gatekeep.yaml:ro
+      - gatekeep_dify_data:/app/data
+    environment:
+      - GATEKEEP_JWT_SECRET=${GATEKEEP_JWT_SECRET:-change-me-in-prod-dify-gatekeep-32bytes!}
+    networks:
+      - public_edge
+      - dify_internal
+    depends_on:
+      - dify-api
+      - dify-web
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+  dify-api:
+    image: langgenius/dify-api:latest
+    container_name: dify-api
+    environment:
+      - MODE=api
+      - SECRET_KEY=${DIFY_SECRET_KEY:-sk-dify-internal-secret-change-me}
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-difyai123456}
+      - DB_HOST=dify-db
+      - DB_PORT=5432
+      - DB_DATABASE=dify
+      - REDIS_HOST=dify-redis
+      - REDIS_PORT=6379
+      - CELERY_BROKER_URL=redis://dify-redis:6379/1
+    volumes:
+      - dify_storage:/app/api/storage
+    networks:
+      - dify_internal
+    depends_on:
+      - dify-db
+      - dify-redis
+    restart: unless-stopped
+
+  dify-worker:
+    image: langgenius/dify-api:latest
+    container_name: dify-worker
+    environment:
+      - MODE=worker
+      - SECRET_KEY=${DIFY_SECRET_KEY:-sk-dify-internal-secret-change-me}
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-difyai123456}
+      - DB_HOST=dify-db
+      - DB_PORT=5432
+      - DB_DATABASE=dify
+      - REDIS_HOST=dify-redis
+      - REDIS_PORT=6379
+      - CELERY_BROKER_URL=redis://dify-redis:6379/1
+    volumes:
+      - dify_storage:/app/api/storage
+    networks:
+      - dify_internal
+    depends_on:
+      - dify-db
+      - dify-redis
+    restart: unless-stopped
+
+  dify-web:
+    image: langgenius/dify-web:latest
+    container_name: dify-web
+    environment:
+      - CONSOLE_API_URL=http://127.0.0.1:8110
+      - APP_API_URL=http://127.0.0.1:8110
+    networks:
+      - dify_internal
+    restart: unless-stopped
+
+  dify-db:
+    image: postgres:16-alpine
+    container_name: dify-db
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-difyai123456}
+      - POSTGRES_DB=dify
+    volumes:
+      - dify_postgres:/var/lib/postgresql/data
+    networks:
+      - dify_internal
+    restart: unless-stopped
+
+  dify-redis:
+    image: redis:7-alpine
+    container_name: dify-redis
+    networks:
+      - dify_internal
+    restart: unless-stopped
+
+networks:
+  public_edge:
+  dify_internal:
+    internal: false
+
+volumes:
+  gatekeep_dify_data:
+  dify_storage:
+  dify_postgres:

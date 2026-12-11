@@ -1,0 +1,260 @@
+version: "1.0"
+server:
+    proxy_listen: 0.0.0.0:8110
+    admin_listen: 0.0.0.0:8111
+    max_body_bytes: 10485760
+    read_timeout_seconds: 60
+    write_timeout_seconds: 300
+storage:
+    sqlite_path: ./data/gatekeep.db
+    audit_retention_days: 30
+currency:
+    usd_to_jpy: 152
+auth:
+    enabled: true
+    jwt_secret: gk-default-hmac-secret-change-in-production-32bytes!
+    session_ttl_hours: 24
+    allow_anonymous_health: true
+    admin_console_require_login: false
+    local_users:
+        - username: admin
+          bootstrap_password: gatekeep-admin-2026
+          role: admin
+          tenant_id: engineering
+    oidc:
+        enabled: false
+        provider_name: Enterprise SSO (Keycloak / Google / Authentik)
+        issuer_url: https://sso.example.com/realms/ai-platform
+        client_id: gatekeep-proxy
+        redirect_url: http://127.0.0.1:8111/admin/api/auth/oidc/callback
+        scopes:
+            - openid
+            - profile
+            - email
+        default_role: developer
+        default_tenant: engineering
+upstreams:
+    - name: openai-compatible
+      path_prefix: /v1
+      target_url: http://127.0.0.1:8112
+      strip_prefix: false
+      timeout_seconds: 120
+    - name: dify
+      path_prefix: /dify
+      target_url: http://127.0.0.1:8112
+      strip_prefix: false
+      timeout_seconds: 120
+    - name: n8n
+      path_prefix: /n8n
+      target_url: http://127.0.0.1:8112
+      strip_prefix: false
+      timeout_seconds: 120
+    - name: open-webui
+      path_prefix: /openwebui
+      target_url: http://127.0.0.1:8112
+      strip_prefix: false
+      timeout_seconds: 120
+rbac:
+    roles:
+        admin:
+            allowed_prefixes:
+                - /*
+            allowed_methods:
+                - GET
+                - POST
+                - PUT
+                - PATCH
+                - DELETE
+                - OPTIONS
+                - HEAD
+            allowed_models:
+                - '*'
+            rpm_limit: 600
+        developer:
+            allowed_prefixes:
+                - /v1/*
+                - /dify/*
+                - /n8n/*
+                - /openwebui/*
+            allowed_methods:
+                - GET
+                - POST
+                - PUT
+                - PATCH
+                - OPTIONS
+                - HEAD
+            allowed_models:
+                - gpt-4o
+                - gpt-4o-mini
+                - claude-3-7-sonnet
+                - claude-3-5-haiku
+                - gemini-2.5-pro
+                - gemini-2.5-flash
+                - llama3.3
+                - qwen2.5-coder
+                - '*'
+            rpm_limit: 180
+        viewer:
+            allowed_prefixes:
+                - /v1/models
+                - /v1/chat/completions
+                - /openwebui/*
+            denied_prefixes:
+                - /v1/admin/*
+                - /dify/console/api/system/*
+                - /n8n/api/v1/workflows*
+            allowed_methods:
+                - GET
+                - HEAD
+                - OPTIONS
+            allowed_models:
+                - gpt-4o-mini
+                - gemini-2.5-flash
+                - llama3.3
+            rpm_limit: 60
+dlp:
+    enabled: true
+    mode: redact
+    scan_requests: true
+    rules:
+        - id: OPENAI_KEY
+          name: OpenAI API Key
+          category: secret
+          enabled: true
+          builtin: openai_api_key
+        - id: ANTHROPIC_KEY
+          name: Anthropic API Key
+          category: secret
+          enabled: true
+          builtin: anthropic_api_key
+        - id: GITHUB_TOKEN
+          name: GitHub Personal/App Token
+          category: secret
+          enabled: true
+          builtin: github_token
+        - id: AWS_ACCESS_KEY
+          name: AWS IAM Access Key ID
+          category: secret
+          enabled: true
+          builtin: aws_access_key
+        - id: GCP_API_KEY
+          name: Google Cloud / Gemini API Key
+          category: secret
+          enabled: true
+          builtin: gcp_api_key
+        - id: BEARER_TOKEN
+          name: Embedded Bearer / JWT Secret
+          category: secret
+          enabled: true
+          builtin: bearer_token
+        - id: PEM_PRIVATE_KEY
+          name: PEM RSA/EC/OpenSSH Private Key
+          category: secret
+          enabled: true
+          builtin: pem_private_key
+        - id: CREDIT_CARD
+          name: Credit Card Number (Luhn Verified)
+          category: pii
+          enabled: true
+          builtin: credit_card
+        - id: EMAIL
+          name: Email Address
+          category: pii
+          enabled: true
+          builtin: email
+        - id: JP_PHONE
+          name: Japanese Phone Number (Mobile/Landline)
+          category: pii
+          enabled: true
+          builtin: jp_phone
+        - id: JP_MY_NUMBER
+          name: Japanese Individual Number (My Number)
+          category: pii
+          enabled: true
+          builtin: jp_my_number
+        - id: INTERNAL_PROJECT_CODE
+          name: Custom Internal Project Codename
+          category: custom
+          enabled: true
+          pattern: PROJ-SECRET-[0-9]{4}
+breaker:
+    enabled: true
+    identical_threshold: 4
+    window_seconds: 30
+    burst_max_requests: 40
+    burst_window_seconds: 10
+    cooldown_seconds: 20
+models:
+    claude-3-5-haiku:
+        input_usd_per_1m: 0.8
+        output_usd_per_1m: 4
+    claude-3-7-sonnet:
+        input_usd_per_1m: 3
+        output_usd_per_1m: 15
+    default:
+        input_usd_per_1m: 1
+        output_usd_per_1m: 3
+    gemini-2.5-flash:
+        input_usd_per_1m: 0.15
+        output_usd_per_1m: 0.6
+    gemini-2.5-pro:
+        input_usd_per_1m: 1.25
+        output_usd_per_1m: 10
+    gpt-4o:
+        input_usd_per_1m: 2.5
+        output_usd_per_1m: 10
+    gpt-4o-mini:
+        input_usd_per_1m: 0.15
+        output_usd_per_1m: 0.6
+    llama3.3:
+        input_usd_per_1m: 0
+        output_usd_per_1m: 0
+    ollama-local:
+        input_usd_per_1m: 0
+        output_usd_per_1m: 0
+tenants:
+    - id: engineering
+      name: AI Product Engineering
+      daily_token_limit: 2000000
+      monthly_token_limit: 50000000
+      daily_usd_limit: 25
+      monthly_usd_limit: 500
+    - id: ops-automation
+      name: n8n & Dify Workflow Ops
+      daily_token_limit: 1000000
+      monthly_token_limit: 20000000
+      daily_usd_limit: 10
+      monthly_usd_limit: 200
+    - id: sandbox-tight
+      name: Low-Budget Agent Sandbox
+      daily_token_limit: 150
+      monthly_token_limit: 500
+      daily_usd_limit: 0.001
+      monthly_usd_limit: 0.01
+    - id: audit-viewers
+      name: Read-Only Compliance Viewers
+      daily_token_limit: 100000
+      monthly_token_limit: 1000000
+      daily_usd_limit: 1
+      monthly_usd_limit: 10
+bootstrap_keys:
+    - label: Engineering Lead (Developer)
+      raw_key: gk_live_dev_demo_9f8e7d6c5b4a3210fedcba98
+      user_id: alice@example.com
+      tenant_id: engineering
+      role: developer
+    - label: Platform Admin
+      raw_key: gk_live_adm_demo_11223344556677889900aabb
+      user_id: admin@example.com
+      tenant_id: engineering
+      role: admin
+    - label: Compliance Auditor (Viewer Role)
+      raw_key: gk_live_vwr_demo_ccddeeff0011223344556677
+      user_id: viewer@example.com
+      tenant_id: audit-viewers
+      role: viewer
+    - label: Tight Budget Sandbox Key
+      raw_key: gk_live_low_demo_887766554433221100ffeedd
+      user_id: bot-sandbox@example.com
+      tenant_id: sandbox-tight
+      role: developer
