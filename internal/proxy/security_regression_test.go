@@ -12,16 +12,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gatekeep-oss/gatekeep/internal/admin"
-	"github.com/gatekeep-oss/gatekeep/internal/auth"
-	"github.com/gatekeep-oss/gatekeep/internal/breaker"
-	"github.com/gatekeep-oss/gatekeep/internal/config"
-	"github.com/gatekeep-oss/gatekeep/internal/dlp"
-	"github.com/gatekeep-oss/gatekeep/internal/mockupstream"
-	"github.com/gatekeep-oss/gatekeep/internal/proxy"
-	"github.com/gatekeep-oss/gatekeep/internal/quota"
-	"github.com/gatekeep-oss/gatekeep/internal/rbac"
-	"github.com/gatekeep-oss/gatekeep/internal/store"
+	"github.com/Parumezatizu/gatekeep/internal/admin"
+	"github.com/Parumezatizu/gatekeep/internal/auth"
+	"github.com/Parumezatizu/gatekeep/internal/breaker"
+	"github.com/Parumezatizu/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/dlp"
+	"github.com/Parumezatizu/gatekeep/internal/mockupstream"
+	"github.com/Parumezatizu/gatekeep/internal/proxy"
+	"github.com/Parumezatizu/gatekeep/internal/quota"
+	"github.com/Parumezatizu/gatekeep/internal/rbac"
+	"github.com/Parumezatizu/gatekeep/internal/store"
 )
 
 func TestSecurityAuditRegressions(t *testing.T) {

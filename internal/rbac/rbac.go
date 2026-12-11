@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gatekeep-oss/gatekeep/internal/config"
-	"github.com/gatekeep-oss/gatekeep/internal/types"
+	"github.com/Parumezatizu/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/types"
 )
 
 const (

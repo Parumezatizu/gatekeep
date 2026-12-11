@@ -15,9 +15,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/gatekeep-oss/gatekeep/internal/config"
-	"github.com/gatekeep-oss/gatekeep/internal/mockupstream"
-	"github.com/gatekeep-oss/gatekeep/internal/types"
+	"github.com/Parumezatizu/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/mockupstream"
+	"github.com/Parumezatizu/gatekeep/internal/types"
 )
 
 // --- Thread-Safe In-Memory Test Doubles for types.* Interfaces ---

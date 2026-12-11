@@ -143,7 +143,7 @@ GateKeep は **パイプラインの最外周（Stage 0：認証処理よりも�
 ## 30秒で試すには
 
 ```bash
-git clone https://github.com/gatekeep-oss/gatekeep.git
+git clone https://github.com/Parumezatizu/gatekeep.git
 cd gatekeep
 docker compose up -d --build
 ```
@@ -204,7 +204,7 @@ GateKeepの設計哲学は「ゲートウェイ自身の運用コストをゼロ
 Dify / n8n / Open WebUI / Ollama 用のコピペ `docker-compose.yml` テンプレートも同梱しています。内蔵Playgroundからブラウザ1クリックでDLPマスクや無限ループ遮断を試せます。
 
 MITライセンス（永久無償）です。ぜひ触ってStarで応援してもらえると嬉しいです！👇
-https://github.com/gatekeep-oss/gatekeep
+https://github.com/Parumezatizu/gatekeep
 *(Attach: `docs/screenshots/05-playground.png`)*
 
 ---
@@ -253,7 +253,7 @@ Ships with copy-paste `docker-compose.yml` templates for:
 - Local Ollama (`:11434` instant multi-tenant auth + `/api/delete` lock)
 
 100% MIT licensed. Try the 30-second quickstart & star on GitHub:
-https://github.com/gatekeep-oss/gatekeep
+https://github.com/Parumezatizu/gatekeep
 *(Attach: `docs/screenshots/05-playground.png`)*
 
 ---
@@ -268,7 +268,7 @@ Hi HN,
 
 We built GateKeep (MIT licensed), a single-binary pure-Go (`CGO_ENABLED=0`) security and cost-control reverse proxy designed to drop directly in front of self-hosted AI and workflow tools like Dify, n8n, Open WebUI, and raw Ollama endpoints without modifying upstream code.
 
-Repo: https://github.com/gatekeep-oss/gatekeep
+Repo: https://github.com/Parumezatizu/gatekeep
 
 ### Why we built it
 

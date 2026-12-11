@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gatekeep-oss/gatekeep/internal/config"
-	"github.com/gatekeep-oss/gatekeep/internal/types"
+	"github.com/Parumezatizu/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/types"
 )
 
 // Engine implements types.QuotaEngine enforcing daily and monthly token and USD/JPY monetary ceilings.

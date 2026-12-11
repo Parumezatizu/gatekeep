@@ -1,4 +1,4 @@
-module github.com/gatekeep-oss/gatekeep
+module github.com/Parumezatizu/gatekeep
 
 go 1.27.5
 

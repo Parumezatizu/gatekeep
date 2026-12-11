@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gatekeep-oss/gatekeep/internal/config"
-	"github.com/gatekeep-oss/gatekeep/internal/types"
+	"github.com/Parumezatizu/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/types"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	_ "modernc.org/sqlite"

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gatekeep-oss/gatekeep/internal/config"
-	"github.com/gatekeep-oss/gatekeep/internal/types"
+	"github.com/Parumezatizu/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/types"
 )
 
 func newTestRBACEngine(t *testing.T) *Engine {

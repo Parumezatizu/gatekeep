@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gatekeep-oss/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/config"
 )
 
 type PlaygroundRunRequest struct {

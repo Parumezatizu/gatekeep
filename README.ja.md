@@ -78,7 +78,7 @@ Open WebUI は `WEBUI_AUTH_TRUSTED_EMAIL_HEADER=X-GateKeep-User` を標準サポ
 ### 方法A: Docker Compose（外部Postgres・Redis不要）
 
 ```bash
-git clone https://github.com/gatekeep-oss/gatekeep.git
+git clone https://github.com/Parumezatizu/gatekeep.git
 cd gatekeep
 docker compose up -d --build
 ```

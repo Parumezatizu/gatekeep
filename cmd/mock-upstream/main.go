@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gatekeep-oss/gatekeep/internal/mockupstream"
+	"github.com/Parumezatizu/gatekeep/internal/mockupstream"
 )
 
 func main() {

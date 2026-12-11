@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gatekeep-oss/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/config"
 )
 
 func newTestDLPSetup(t *testing.T, mode string) (*Engine, *config.Manager) {

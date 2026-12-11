@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gatekeep-oss/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/config"
 )
 
 func newTestBreaker(t *testing.T, enabled bool) *Engine {

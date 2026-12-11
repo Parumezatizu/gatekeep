@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
-const ADMIN_URL = process.env.ADMIN_URL || 'http://100.125.43.109:8111';
+const ADMIN_URL = process.env.ADMIN_URL || 'http://127.0.0.1:8111';
 const OUT_DIR = process.env.OUT_DIR || path.join(process.cwd(), 'gatekeep_e2e_out');
 
 (async () => {

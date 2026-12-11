@@ -85,7 +85,7 @@ flowchart LR
 ### Option A: Docker Compose (Zero External Postgres / Zero Redis)
 
 ```bash
-git clone https://github.com/gatekeep-oss/gatekeep.git
+git clone https://github.com/Parumezatizu/gatekeep.git
 cd gatekeep
 docker compose up -d --build
 ```

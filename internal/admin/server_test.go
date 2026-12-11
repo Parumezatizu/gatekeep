@@ -18,10 +18,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/gatekeep-oss/gatekeep/internal/config"
-	"github.com/gatekeep-oss/gatekeep/internal/mockupstream"
-	"github.com/gatekeep-oss/gatekeep/internal/proxy"
-	"github.com/gatekeep-oss/gatekeep/internal/types"
+	"github.com/Parumezatizu/gatekeep/internal/config"
+	"github.com/Parumezatizu/gatekeep/internal/mockupstream"
+	"github.com/Parumezatizu/gatekeep/internal/proxy"
+	"github.com/Parumezatizu/gatekeep/internal/types"
 )
 
 // --- Independent In-Memory Test Doubles for internal/admin ---
