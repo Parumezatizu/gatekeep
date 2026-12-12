@@ -1,19 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
-  AlertCircle,
-  CheckCircle2,
   FlaskConical,
-  Hash,
-  Info,
-  Languages,
   LayoutDashboard,
-  Lock,
-  Radio,
+  Moon,
+  Play,
   RefreshCw,
   ScrollText,
-  Shield,
   SlidersHorizontal,
+  Sun,
   Users,
   X,
 } from 'lucide-react';
@@ -29,54 +23,91 @@ import type {
   TenantRecord,
   ToastMessage,
 } from './types';
-import { formatUptime } from './utils/format';
+import { formatNumber, formatUptime } from './utils/format';
 import { OverviewTab } from './components/OverviewTab';
 import { TenantsQuotasTab } from './components/TenantsQuotasTab';
 import { PoliciesGuardrailsTab } from './components/PoliciesGuardrailsTab';
 import { LiveAuditTab } from './components/LiveAuditTab';
 import { PlaygroundTab } from './components/PlaygroundTab';
+import {
+  getInitialProposalFromUrl,
+  ProposalsCompareShell,
+  type ProposalId,
+} from './proposals/ProposalsCompareShell';
 
-const TABS: Array<{
+export type ThemeMode = 'light' | 'dark';
+
+interface NavTabDef {
   id: TabId;
-  canonicalName: string;
-  jaSub: string;
+  enLabel: string;
+  jaLabel: string;
+  titleEn: string;
+  titleJa: string;
   icon: React.ReactNode;
-}> = [
+}
+
+const TABS: NavTabDef[] = [
   {
     id: 'overview',
-    canonicalName: 'Overview',
-    jaSub: 'リアルタイム概要',
-    icon: <LayoutDashboard className="w-4 h-4" />,
+    enLabel: 'Overview',
+    jaLabel: '概要',
+    titleEn: 'Overview',
+    titleJa: '概要',
+    icon: <LayoutDashboard className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'tenants',
-    canonicalName: 'Tenants & Quotas',
-    jaSub: 'テナント予算 & APIキー',
-    icon: <Users className="w-4 h-4" />,
+    enLabel: 'Tenants & Quotas',
+    jaLabel: 'テナント・予算上限',
+    titleEn: 'Tenants & Quotas',
+    titleJa: 'テナント・予算上限',
+    icon: <Users className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'policies',
-    canonicalName: 'Policies & Guardrails',
-    jaSub: 'ポリシー & YAML',
-    icon: <SlidersHorizontal className="w-4 h-4" />,
+    enLabel: 'Policies & Guardrails',
+    jaLabel: 'ポリシー・防御設定',
+    titleEn: 'Policies & Guardrails',
+    titleJa: 'ポリシー・防御設定',
+    icon: <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'audit',
-    canonicalName: 'Live Audit & DLP Inspector',
-    jaSub: 'ライブ監査 & DLP',
-    icon: <ScrollText className="w-4 h-4" />,
+    enLabel: 'Live Audit & DLP Inspector',
+    jaLabel: 'ライブ監査・DLP',
+    titleEn: 'Live Audit & DLP Inspector',
+    titleJa: 'ライブ監査・DLP インスペクタ',
+    icon: <ScrollText className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'playground',
-    canonicalName: 'Interactive Playground',
-    jaSub: '検証ラボ',
-    icon: <FlaskConical className="w-4 h-4" />,
+    enLabel: 'Interactive Playground',
+    jaLabel: '検証ラボ',
+    titleEn: 'Interactive Playground',
+    titleJa: 'ライブ検証ラボ (Playground)',
+    icon: <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
 ];
 
+function getInitialTheme(): ThemeMode {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    const saved = window.localStorage.getItem('gatekeep-theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'light';
+}
+
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>('en');
+  const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [{ proposal: activeProposal, clean: cleanProposal }, setProposalState] = useState<{
+    proposal: ProposalId | null;
+    clean: boolean;
+  }>(() => getInitialProposalFromUrl());
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -93,6 +124,8 @@ export const App: React.FC = () => {
   const [pausedQueue, setPausedQueue] = useState<AuditEvent[]>([]);
 
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [initialLoading, setInitialLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Optional Login Modal if admin_console_require_login is enabled
@@ -100,6 +133,17 @@ export const App: React.FC = () => {
   const [loginUser, setLoginUser] = useState('admin');
   const [loginPass, setLoginPass] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
+
+  useEffect(() => {
+    if (!activeProposal) {
+      document.documentElement.setAttribute('data-theme', theme);
+    }
+    try {
+      window.localStorage.setItem('gatekeep-theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme, activeProposal]);
 
   useEffect(() => {
     streamPausedRef.current = streamPaused;
@@ -155,12 +199,16 @@ export const App: React.FC = () => {
       setPolicies(pol);
       setAuditEvents(aud.events);
       setAuthRequired(false);
+      setLoadError(null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setAuthRequired(true);
+      } else {
+        setLoadError(err instanceof Error ? err.message : String(err));
       }
     } finally {
       setRefreshing(false);
+      setInitialLoading(false);
     }
   }, []);
 
@@ -198,7 +246,6 @@ export const App: React.FC = () => {
           });
         }
 
-        // Debounced live refresh of KPIs, ECharts, and Tenant gauges
         if (debounceTimerRef.current !== null) {
           window.clearTimeout(debounceTimerRef.current);
         }
@@ -252,13 +299,16 @@ export const App: React.FC = () => {
     } catch (err) {
       addToast({
         kind: 'error',
-        title: 'Login Failed',
+        title: lang === 'ja' ? 'ログイン失敗' : 'Login Failed',
         detail: err instanceof Error ? err.message : String(err),
       });
     } finally {
       setLoggingIn(false);
     }
   };
+
+  const isJa = lang === 'ja';
+  const t = useCallback((en: string, ja: string) => (lang === 'ja' ? ja : en), [lang]);
 
   const i18nValue = useMemo(
     () => ({
@@ -275,313 +325,505 @@ export const App: React.FC = () => {
     return idx >= 0 ? listen.slice(idx) : ':8110';
   }, [health?.proxy_listen]);
 
+  const versionLabel = useMemo(() => {
+    const raw = health?.version || '1.1';
+    return raw.startsWith('v') ? raw : `v${raw}`;
+  }, [health?.version]);
+
+  const shortHash = useMemo(() => {
+    if (!health?.config_hash) return '—';
+    return health.config_hash.slice(0, 8);
+  }, [health?.config_hash]);
+
+  const proxyHealthy = !loadError && (health ? health.status === 'ok' : true);
+  const currentTabMeta = TABS.find((item) => item.id === activeTab) ?? TABS[0];
+
+  // Enforce single Primary CTA per screen:
+  // Overview and Audit expose "Open Playground" in topbar;
+  // Tenants ("Issue API Key"), Policies ("Apply Policies" / "Save & Hot-Reload"),
+  // and Playground (active "Run Scenario") own their respective screen's sole Primary CTA.
+  const showTopbarPlaygroundCta = activeTab === 'overview' || activeTab === 'audit';
+
   return (
     <I18nContext.Provider value={i18nValue}>
-      <div className="min-h-screen bg-slate-950 text-slate-100 mission-grid-bg flex flex-col">
-        {/* Top Mission Control Header */}
-        <header className="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90">
-          <div className="max-w-[1520px] mx-auto px-4 sm:px-6">
-            {/* Upper Row: Brand + Live Telemetry Badges + EN/JA Toggle */}
-            <div className="py-3 flex flex-wrap items-center justify-between gap-3">
-              {/* Brand */}
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center shadow-inner shadow-emerald-500/20">
-                  <Shield className="w-5 h-5 text-emerald-400" />
+      {activeProposal ? (
+        <ProposalsCompareShell
+          initialProposal={activeProposal}
+          clean={cleanProposal}
+          restoreTheme={theme}
+          onExitProposals={() => {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('proposal');
+            url.searchParams.delete('clean');
+            window.history.replaceState({}, '', url.toString());
+            setProposalState({ proposal: null, clean: false });
+          }}
+          stats={stats}
+          health={health}
+          recentEvents={auditEvents}
+          wsConnected={wsConnected}
+          usdToJpy={usdToJpy}
+          lang={lang}
+          onSetLang={setLang}
+          activeTab={activeTab}
+          onNavigate={(tab) => setActiveTab(tab)}
+          onInspectEvent={(ev) => setSelectedAuditEvent(ev)}
+          onRefresh={() => void refreshAll()}
+          refreshing={refreshing}
+          loading={initialLoading}
+          error={loadError}
+        />
+      ) : (
+        <div className="gk-shell">
+          {/* Left Navigation Sidebar (232px Desktop / Compact Top Bar on <=860px) */}
+          <aside className="gk-sidebar" aria-label={t('Primary navigation', 'メインナビゲーション')}>
+            <div>
+              <div className="gk-brand-bar">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                    style={{ color: 'var(--fg-primary)', flexShrink: 0 }}
+                  >
+                    <path
+                      d="M3 17V3H17V17H14V6H6V17H3Z"
+                      fill="currentColor"
+                    />
+                    <rect x="8.75" y="9" width="2.5" height="8" fill="currentColor" />
+                  </svg>
+                  <span
+                    style={{
+                      fontSize: 'var(--text-base)',
+                      fontWeight: 'var(--weight-semibold)',
+                      color: 'var(--fg-primary)',
+                    }}
+                  >
+                    GateKeep
+                  </span>
+                  <span
+                    className="tabular-nums"
+                    style={{
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--fg-muted)',
+                    }}
+                  >
+                    {versionLabel}
+                  </span>
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-base font-bold tracking-tight text-slate-50">
-                      GateKeep
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[10px] text-emerald-300">
-                      v{health?.version || '1.0.0'}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-400">
-                    {lang === 'ja'
-                      ? 'セルフホストAI・ワークフロー統合セキュリティリバースプロキシ'
-                      : 'Zero-Trust Security & Cost Governance Reverse Proxy for Self-Hosted AI & Workflows'}
-                  </div>
+
+                <div className="gk-mobile-status">
+                  <span className={`ui-dot ${proxyHealthy ? 'ui-dot-success' : 'ui-dot-warning'}`} />
+                  <span className="font-code">{proxyPortLabel}</span>
+                  <span>·</span>
+                  <span className={`ui-dot ${wsConnected ? 'ui-dot-success' : 'ui-dot-warning'}`} />
+                  <span>{wsConnected ? 'WS' : 'WS Off'}</span>
                 </div>
               </div>
 
-              {/* Telemetry Status Strip & Controls */}
-              <div className="flex flex-wrap items-center gap-2">
-                {/* Proxy Active Badge */}
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-emerald-500/30 text-xs font-mono text-emerald-300">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <Activity className="w-3.5 h-3.5" />
-                  Proxy {proxyPortLabel} Active
-                </span>
+              <nav className="gk-nav-list" aria-label={t('Sections', '画面セクション')}>
+                {TABS.map((tab) => {
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className="gk-nav-btn"
+                      aria-current={active ? 'page' : undefined}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        {tab.icon}
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {isJa ? tab.jaLabel : tab.enLabel}
+                        </span>
+                      </span>
+                      {tab.id === 'audit' && auditEvents.length > 0 && (
+                        <span
+                          className="tabular-nums"
+                          style={{
+                            fontSize: 'var(--text-xs)',
+                            color: 'var(--fg-muted)',
+                            fontWeight: 'var(--weight-regular)',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {formatNumber(auditEvents.length)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
 
-                {/* WebSocket Stream Status Badge */}
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border text-xs font-mono ${
-                    wsConnected
-                      ? 'border-cyan-500/35 text-cyan-300'
-                      : 'border-amber-500/35 text-amber-300'
-                  }`}
-                >
-                  <Radio className="w-3.5 h-3.5" />
-                  {wsConnected
-                    ? 'WebSocket Live Stream Connected'
-                    : 'WebSocket Reconnecting...'}
+            {/* Bottom Operational Status Summary (Zero border-chips, 6px solid dots + plain text) */}
+            <div className="gk-sidebar-footer">
+              <div className="gk-status-row">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <span className={`ui-dot ${proxyHealthy ? 'ui-dot-success' : 'ui-dot-warning'}`} />
+                  <span style={{ color: 'var(--fg-secondary)' }}>{t('Proxy', 'プロキシ')}</span>
                 </span>
+                <span className="font-code" style={{ color: 'var(--fg-primary)', fontSize: 'var(--text-sm)' }}>
+                  {proxyPortLabel}
+                </span>
+              </div>
 
-                {/* Hot-Reload Config Hash Badge */}
+              <div className="gk-status-row">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <span className={`ui-dot ${wsConnected ? 'ui-dot-success' : 'ui-dot-warning'}`} />
+                  <span style={{ color: 'var(--fg-secondary)' }}>{t('Audit WS', '監査WS')}</span>
+                </span>
+                <span style={{ color: wsConnected ? 'var(--fg-primary)' : 'var(--warning-fg)' }}>
+                  {wsConnected ? t('Connected', '接続中') : t('Reconnecting', '再接続中')}
+                </span>
+              </div>
+
+              <div className="gk-status-row">
+                <span style={{ color: 'var(--fg-secondary)' }}>{t('Config', '設定ハッシュ')}</span>
                 <span
-                  className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-slate-300"
+                  className="font-code"
+                  style={{ color: 'var(--fg-muted)', fontSize: 'var(--text-sm)' }}
                   title={
                     health?.uptime_seconds
                       ? `Uptime: ${formatUptime(health.uptime_seconds)}`
-                      : 'Hot-Reload Config Hash'
+                      : undefined
                   }
                 >
-                  <Hash className="w-3.5 h-3.5 text-indigo-400" />
-                  Hot-Reload #{health?.config_hash ? health.config_hash.slice(0, 10) : 'init'}
+                  {shortHash}
                 </span>
+              </div>
 
-                {/* USD/JPY Rate Badge */}
-                <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-slate-300">
-                  USD/JPY <strong className="ml-1 text-cyan-300">¥{usdToJpy.toFixed(1)}</strong>
+              <div className="gk-status-row">
+                <span style={{ color: 'var(--fg-secondary)' }}>USD/JPY</span>
+                <span className="tabular-nums" style={{ color: 'var(--fg-muted)' }}>
+                  ¥{usdToJpy.toFixed(1)}
                 </span>
+              </div>
+            </div>
+          </aside>
 
-                {/* EN / JA Bilingual Toggle */}
+          {/* Main Workspace */}
+          <div className="gk-workspace">
+            {/* Top 48px Context Header */}
+            <header className="gk-topbar">
+              <h1 className="gk-page-title">
+                {isJa ? currentTabMeta.titleJa : currentTabMeta.titleEn}
+              </h1>
+
+              <div className="gk-topbar-actions">
+                {/* Light / Dark Theme Switch (0ms instant token switch) */}
                 <div
-                  className="inline-flex items-center rounded-lg bg-slate-900 border border-slate-800 p-0.5 text-xs font-mono"
+                  className="ui-segmented ui-segmented-sm"
                   role="group"
-                  aria-label="Language Toggle"
+                  aria-label={t('Color theme', 'テーマ切替')}
                 >
-                  <Languages className="w-3.5 h-3.5 text-slate-400 ml-2 mr-1" />
                   <button
                     type="button"
+                    className="ui-segmented-btn"
+                    aria-pressed={theme === 'light'}
+                    onClick={() => setTheme('light')}
+                    title={t('Light theme', 'ライトテーマ')}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('Light', 'Light')}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-segmented-btn"
+                    aria-pressed={theme === 'dark'}
+                    onClick={() => setTheme('dark')}
+                    title={t('Dark theme', 'ダークテーマ')}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('Dark', 'Dark')}</span>
+                    </span>
+                  </button>
+                </div>
+
+                {/* EN / JA Bilingual Switch (Achromatic) */}
+                <div
+                  className="ui-segmented ui-segmented-sm"
+                  role="group"
+                  aria-label={t('Language', '表示言語')}
+                >
+                  <button
+                    type="button"
+                    className="ui-segmented-btn"
+                    aria-pressed={lang === 'en'}
                     onClick={() => setLang('en')}
-                    className={`px-2 py-1 rounded-md transition cursor-pointer ${
-                      lang === 'en'
-                        ? 'bg-emerald-500 text-slate-950 font-bold'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
                   >
                     EN
                   </button>
                   <button
                     type="button"
+                    className="ui-segmented-btn"
+                    aria-pressed={lang === 'ja'}
                     onClick={() => setLang('ja')}
-                    className={`px-2 py-1 rounded-md transition cursor-pointer ${
-                      lang === 'ja'
-                        ? 'bg-emerald-500 text-slate-950 font-bold'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
                   >
                     JA
                   </button>
                 </div>
 
-                {/* Manual Refresh */}
+                {/* Manual Refresh (Secondary) */}
                 <button
                   type="button"
                   onClick={() => void refreshAll()}
                   disabled={refreshing}
-                  title="Refresh Telemetry"
-                  className="p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 transition cursor-pointer"
+                  className="ui-btn ui-btn-sm ui-btn-secondary"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {refreshing ? t('Refreshing…', '更新中…') : t('Refresh', '更新')}
+                  </span>
                 </button>
-              </div>
-            </div>
 
-            {/* Canonical 5-Tab Navigation Bar */}
-            <nav className="flex items-center gap-1 overflow-x-auto pt-1 -mb-px" aria-label="Main Tabs">
-              {TABS.map((tab) => {
-                const active = activeTab === tab.id;
-                return (
+                {/* Sole Primary CTA for Overview / Audit tabs */}
+                {showTopbarPlaygroundCta && (
                   <button
-                    key={tab.id}
                     type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 border-b-2 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                      active
-                        ? 'border-emerald-400 text-emerald-300 bg-emerald-500/8 rounded-t-lg'
-                        : 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                    }`}
+                    onClick={() => setActiveTab('playground')}
+                    className="ui-btn ui-btn-sm ui-btn-primary"
                   >
-                    {tab.icon}
-                    <span>{tab.canonicalName}</span>
-                    {lang === 'ja' && (
-                      <span className="text-[10px] font-normal text-slate-400">
-                        ({tab.jaSub})
-                      </span>
-                    )}
-                    {tab.id === 'audit' && auditEvents.length > 0 && (
-                      <span className="px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300 font-mono text-[10px] border border-slate-700">
-                        {auditEvents.length}
-                      </span>
-                    )}
+                    <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('Open Playground', '検証ラボを実行')}</span>
                   </button>
+                )}
+              </div>
+            </header>
+
+            {/* Main Content Canvas */}
+            <main className="gk-main">
+              {activeTab === 'overview' && (
+                <OverviewTab
+                  stats={stats}
+                  health={health}
+                  recentEvents={auditEvents}
+                  wsConnected={wsConnected}
+                  usdToJpy={usdToJpy}
+                  theme={theme}
+                  loading={initialLoading}
+                  error={loadError}
+                  onRefresh={() => void refreshAll()}
+                  onNavigate={(tab) => setActiveTab(tab)}
+                  onInspectEvent={(ev) => setSelectedAuditEvent(ev)}
+                />
+              )}
+
+              {activeTab === 'tenants' && (
+                <TenantsQuotasTab
+                  tenants={tenants}
+                  usdToJpy={usdToJpy}
+                  keys={keys}
+                  loading={initialLoading}
+                  error={loadError}
+                  onRefreshAll={refreshAll}
+                  onToast={addToast}
+                />
+              )}
+
+              {activeTab === 'policies' && (
+                <PoliciesGuardrailsTab
+                  policies={policies}
+                  configHash={health?.config_hash || ''}
+                  loading={initialLoading}
+                  error={loadError}
+                  onConfigReloaded={handleConfigReloaded}
+                  onToast={addToast}
+                />
+              )}
+
+              {activeTab === 'audit' && (
+                <LiveAuditTab
+                  events={auditEvents}
+                  tenants={tenants}
+                  usdToJpy={usdToJpy}
+                  wsConnected={wsConnected}
+                  streamPaused={streamPaused}
+                  pausedQueueCount={pausedQueue.length}
+                  loading={initialLoading}
+                  error={loadError}
+                  onRefresh={() => void refreshAll()}
+                  onTogglePause={handleTogglePause}
+                  selectedEvent={selectedAuditEvent}
+                  onSelectEvent={setSelectedAuditEvent}
+                  onNavigate={(tab) => setActiveTab(tab)}
+                />
+              )}
+
+              {activeTab === 'playground' && (
+                <PlaygroundTab
+                  onScenarioComplete={refreshAll}
+                  onToast={addToast}
+                />
+              )}
+            </main>
+          </div>
+
+          {/* Toast Stack (100% opaque elevated surface, zero backdrop-filter) */}
+          {toasts.length > 0 && (
+            <div
+              className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"
+              style={{ maxWidth: '360px', width: 'calc(100vw - 32px)' }}
+            >
+              {toasts.map((toast) => {
+                const dotClass =
+                  toast.kind === 'success'
+                    ? 'ui-dot-success'
+                    : toast.kind === 'error'
+                      ? 'ui-dot-danger'
+                      : 'ui-dot-neutral';
+                return (
+                  <div
+                    key={toast.id}
+                    role="status"
+                    className="ui-popover pointer-events-auto"
+                    style={{
+                      padding: '12px 14px',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '10px',
+                    }}
+                  >
+                    <span className={`ui-dot ${dotClass}`} style={{ marginTop: '6px' }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 'var(--text-dense)',
+                          fontWeight: 'var(--weight-semibold)',
+                          color: 'var(--fg-primary)',
+                        }}
+                      >
+                        {toast.title}
+                      </div>
+                      {toast.detail && (
+                        <div
+                          className="tabular-nums"
+                          style={{
+                            fontSize: 'var(--text-xs)',
+                            color: 'var(--fg-secondary)',
+                            marginTop: '2px',
+                            wordBreak: 'break-all',
+                          }}
+                        >
+                          {toast.detail}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => dismissToast(toast.id)}
+                      className="ui-btn ui-btn-sm ui-btn-ghost"
+                      style={{ width: '24px', height: '24px', padding: 0 }}
+                      aria-label={t('Dismiss notification', '通知を閉じる')}
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 );
               })}
-            </nav>
-          </div>
-        </header>
-
-        {/* Main Content Area */}
-        <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-5">
-          {activeTab === 'overview' && (
-            <OverviewTab
-              stats={stats}
-              health={health}
-              recentEvents={auditEvents}
-              wsConnected={wsConnected}
-              onNavigate={(tab) => setActiveTab(tab)}
-              onInspectEvent={(ev) => setSelectedAuditEvent(ev)}
-            />
+            </div>
           )}
 
-          {activeTab === 'tenants' && (
-            <TenantsQuotasTab
-              tenants={tenants}
-              usdToJpy={usdToJpy}
-              keys={keys}
-              onRefreshAll={refreshAll}
-              onToast={addToast}
-            />
-          )}
-
-          {activeTab === 'policies' && (
-            <PoliciesGuardrailsTab
-              policies={policies}
-              configHash={health?.config_hash || ''}
-              onConfigReloaded={handleConfigReloaded}
-              onToast={addToast}
-            />
-          )}
-
-          {activeTab === 'audit' && (
-            <LiveAuditTab
-              events={auditEvents}
-              tenants={tenants}
-              wsConnected={wsConnected}
-              streamPaused={streamPaused}
-              pausedQueueCount={pausedQueue.length}
-              onTogglePause={handleTogglePause}
-              selectedEvent={selectedAuditEvent}
-              onSelectEvent={setSelectedAuditEvent}
-            />
-          )}
-
-          {activeTab === 'playground' && (
-            <PlaygroundTab
-              onScenarioComplete={refreshAll}
-              onToast={addToast}
-            />
-          )}
-        </main>
-
-        {/* Subtle Footer */}
-        <footer className="border-t border-slate-900 py-3 px-6 text-[11px] font-mono text-slate-500">
-          <div className="max-w-[1520px] mx-auto flex flex-wrap items-center justify-between gap-2">
-            <span>
-              GateKeep Open-Source Single-Binary Security Proxy · Go ReverseProxy + Pure-Go SQLite WAL + RE2 DLP
-            </span>
-            <span>
-              Protected Upstreams: Dify · n8n · Open WebUI · Ollama · OpenAI-Compatible APIs
-            </span>
-          </div>
-        </footer>
-
-        {/* Toast Stack */}
-        {toasts.length > 0 && (
-          <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none">
-            {toasts.map((toast) => (
-              <div
-                key={toast.id}
-                className={`pointer-events-auto rounded-xl p-3.5 border shadow-2xl flex items-start gap-2.5 backdrop-blur-md ${
-                  toast.kind === 'success'
-                    ? 'bg-slate-900/95 border-emerald-500/50 text-emerald-100'
-                    : toast.kind === 'error'
-                    ? 'bg-slate-900/95 border-rose-500/50 text-rose-100'
-                    : 'bg-slate-900/95 border-cyan-500/50 text-cyan-100'
-                }`}
-              >
-                {toast.kind === 'success' && (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                )}
-                {toast.kind === 'error' && (
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                )}
-                {toast.kind === 'info' && (
-                  <Info className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-                )}
-                <div className="flex-1 text-xs">
-                  <div className="font-semibold">{toast.title}</div>
-                  {toast.detail && (
-                    <div className="text-[11px] opacity-85 font-mono mt-0.5 break-all">
-                      {toast.detail}
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => dismissToast(toast.id)}
-                  className="text-slate-400 hover:text-slate-200 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Optional Admin Login Modal (only shown if admin_console_require_login: true returns 401) */}
-        {authRequired && (
-          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-            <form
-              onSubmit={handleLogin}
-              className="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4"
+          {/* Optional Admin Login Modal (only shown if admin_console_require_login: true returns 401) */}
+          {authRequired && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center p-4"
+              style={{ backgroundColor: 'var(--bg-backdrop)' }}
             >
-              <div className="flex items-center gap-2.5">
-                <span className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  <Lock className="w-4 h-4" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-bold text-slate-100">GateKeep Admin Login</h2>
-                  <p className="text-xs text-slate-400">Authenticate to access Admin Console</p>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Username</label>
-                <input
-                  type="text"
-                  required
-                  value={loginUser}
-                  onChange={(e) => setLoginUser(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Password</label>
-                <input
-                  type="password"
-                  required
-                  value={loginPass}
-                  onChange={(e) => setLoginPass(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loggingIn}
-                className="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer disabled:opacity-50"
+              <form
+                onSubmit={handleLogin}
+                className="ui-modal"
+                style={{ maxWidth: '380px', width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}
               >
-                {loggingIn ? 'Signing in...' : 'Sign In'}
-              </button>
-            </form>
-          </div>
-        )}
-      </div>
+                <div>
+                  <h2
+                    style={{
+                      margin: 0,
+                      fontSize: 'var(--text-lg)',
+                      fontWeight: 'var(--weight-semibold)',
+                      color: 'var(--fg-primary)',
+                    }}
+                  >
+                    {t('GateKeep Admin Sign In', 'GateKeep 管理者ログイン')}
+                  </h2>
+                  <p
+                    style={{
+                      margin: '4px 0 0',
+                      fontSize: 'var(--text-sm)',
+                      color: 'var(--fg-secondary)',
+                    }}
+                  >
+                    {t('Authenticate to access the management console.', '管理コンソールへアクセスするには認証が必要です。')}
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="gk-login-user"
+                    style={{
+                      display: 'block',
+                      fontSize: 'var(--text-sm)',
+                      fontWeight: 'var(--weight-medium)',
+                      color: 'var(--fg-secondary)',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    {t('Username', 'ユーザー名')}
+                  </label>
+                  <input
+                    id="gk-login-user"
+                    type="text"
+                    required
+                    value={loginUser}
+                    onChange={(e) => setLoginUser(e.target.value)}
+                    className="ui-input"
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="gk-login-pass"
+                    style={{
+                      display: 'block',
+                      fontSize: 'var(--text-sm)',
+                      fontWeight: 'var(--weight-medium)',
+                      color: 'var(--fg-secondary)',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    {t('Password', 'パスワード')}
+                  </label>
+                  <input
+                    id="gk-login-pass"
+                    type="password"
+                    required
+                    value={loginPass}
+                    onChange={(e) => setLoginPass(e.target.value)}
+                    className="ui-input"
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loggingIn}
+                  className="ui-btn ui-btn-primary"
+                  style={{ width: '100%' }}
+                >
+                  {loggingIn ? t('Signing in…', '認証中…') : t('Sign In', 'ログイン')}
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      )}
     </I18nContext.Provider>
   );
 };

@@ -1,20 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  EyeOff,
-  FileCode2,
-  Flame,
-  Globe,
-  Key,
-  Lock,
-  RefreshCw,
-  Save,
-  Server,
-  Shield,
-  ShieldCheck,
-  Sliders,
-} from 'lucide-react';
+import { Check, RefreshCw, Save } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import type {
@@ -24,22 +9,28 @@ import type {
   RBACConfig,
   ToastMessage,
 } from '../types';
-import { getRoleBadgeClass } from '../utils/format';
 
 interface PoliciesGuardrailsTabProps {
   policies: PoliciesResponse | null;
   configHash: string;
+  loading: boolean;
+  error: string | null;
   onConfigReloaded: (newHash?: string) => Promise<void>;
   onToast: (toast: Omit<ToastMessage, 'id'>) => void;
 }
 
+type PolicySubTab = 'structured' | 'yaml';
+
 export const PoliciesGuardrailsTab: React.FC<PoliciesGuardrailsTabProps> = ({
   policies,
   configHash,
+  loading,
+  error,
   onConfigReloaded,
   onToast,
 }) => {
   const { t } = useI18n();
+  const [subTab, setSubTab] = useState<PolicySubTab>('structured');
 
   const [dlp, setDlp] = useState<DLPConfig>({
     enabled: true,
@@ -60,10 +51,10 @@ export const PoliciesGuardrailsTab: React.FC<PoliciesGuardrailsTabProps> = ({
   const [rbac, setRbac] = useState<RBACConfig>({ roles: {} });
   const [applyingPolicies, setApplyingPolicies] = useState(false);
 
-  // Raw YAML Editor state
   const [yamlText, setYamlText] = useState('');
   const [rawHash, setRawHash] = useState('');
   const [loadingYaml, setLoadingYaml] = useState(false);
+  const [yamlLoadError, setYamlLoadError] = useState<string | null>(null);
   const [validatingYaml, setValidatingYaml] = useState(false);
   const [savingYaml, setSavingYaml] = useState(false);
   const [yamlFeedback, setYamlFeedback] = useState<{
@@ -99,16 +90,19 @@ export const PoliciesGuardrailsTab: React.FC<PoliciesGuardrailsTabProps> = ({
 
   const loadRawYaml = async () => {
     setLoadingYaml(true);
+    setYamlLoadError(null);
     try {
       const res = await api.getRawConfig();
       setYamlText(res.yaml || '');
       setRawHash(res.config_hash || '');
       setYamlFeedback(null);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setYamlLoadError(msg);
       onToast({
         kind: 'error',
         title: t('Failed to Load gatekeep.yaml', 'gatekeep.yaml の読み込みに失敗しました'),
-        detail: err instanceof Error ? err.message : String(err),
+        detail: msg,
       });
     } finally {
       setLoadingYaml(false);
@@ -123,9 +117,7 @@ export const PoliciesGuardrailsTab: React.FC<PoliciesGuardrailsTabProps> = ({
   const toggleRule = (ruleId: string) => {
     setDlp((prev) => ({
       ...prev,
-      rules: prev.rules.map((r) =>
-        r.id === ruleId ? { ...r, enabled: !r.enabled } : r
-      ),
+      rules: prev.rules.map((r) => (r.id === ruleId ? { ...r, enabled: !r.enabled } : r)),
     }));
   };
 
@@ -143,10 +135,7 @@ export const PoliciesGuardrailsTab: React.FC<PoliciesGuardrailsTabProps> = ({
       return {
         roles: {
           ...prev.roles,
-          [roleName]: {
-            ...existing,
-            rpm_limit: Math.max(1, rpm),
-          },
+          [roleName]: { ...existing, rpm_limit: Math.max(1, rpm) },
         },
       };
     });
@@ -163,18 +152,15 @@ export const PoliciesGuardrailsTab: React.FC<PoliciesGuardrailsTabProps> = ({
       });
       onToast({
         kind: 'success',
-        title: t(
-          'Zero-Downtime Hot-Reload Complete',
-          'ゼロダウンタイムでポリシーをホットリロードしました'
-        ),
-        detail: `Config Hash #${res.config_hash}`,
+        title: t('Policies Hot-Reloaded', 'ポリシーをホットリロードしました'),
+        detail: `#${res.config_hash.slice(0, 10)}`,
       });
       await onConfigReloaded(res.config_hash);
       await loadRawYaml();
     } catch (err) {
       onToast({
         kind: 'error',
-        title: t('Policy Hot-Reload Rejected', 'ポリシーの適用に失敗しました'),
+        title: t('Policy Update Failed', 'ポリシーの適用に失敗しました'),
         detail: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -191,21 +177,15 @@ export const PoliciesGuardrailsTab: React.FC<PoliciesGuardrailsTabProps> = ({
         setYamlFeedback({
           kind: 'valid',
           message: t(
-            'YAML schema, RE2 regular expressions, JWT secret entropy, and SSRF upstream checks passed!',
-            'YAML構文・RE2正規表現・JWTエントロピー・SSRF上流検証をすべてクリアしました！'
+            'Validation passed: YAML schema, RE2 patterns, JWT secret, and SSRF checks OK.',
+            '検証OK: YAML構文・RE2正規表現・JWTシークレット・SSRFチェックをすべて通過しました。'
           ),
         });
       } else {
-        setYamlFeedback({
-          kind: 'invalid',
-          message: res.error || 'Invalid configuration',
-        });
+        setYamlFeedback({ kind: 'invalid', message: res.error || 'Invalid configuration' });
       }
     } catch (err) {
-      setYamlFeedback({
-        kind: 'invalid',
-        message: err instanceof Error ? err.message : String(err),
-      });
+      setYamlFeedback({ kind: 'invalid', message: err instanceof Error ? err.message : String(err) });
     } finally {
       setValidatingYaml(false);
     }
@@ -219,26 +199,20 @@ export const PoliciesGuardrailsTab: React.FC<PoliciesGuardrailsTabProps> = ({
       setRawHash(res.config_hash);
       setYamlFeedback({
         kind: 'reloaded',
-        message: `${t(
-          'Saved & hot-reloaded atomically! New active hash:',
-          'アトミック保存・ホットリロード完了！新しい設定ハッシュ:'
-        )} #${res.config_hash}`,
+        message: `${t('Saved & hot-reloaded. Active hash:', '保存・即時反映が完了しました。現在の設定ハッシュ:')} #${res.config_hash.slice(0, 10)}`,
       });
       onToast({
         kind: 'success',
         title: t('gatekeep.yaml Hot-Reloaded', 'gatekeep.yaml をホットリロードしました'),
-        detail: `Config Hash #${res.config_hash}`,
+        detail: `#${res.config_hash.slice(0, 10)}`,
       });
       await onConfigReloaded(res.config_hash);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setYamlFeedback({
-        kind: 'invalid',
-        message: msg,
-      });
+      setYamlFeedback({ kind: 'invalid', message: msg });
       onToast({
         kind: 'error',
-        title: t('YAML Hot-Reload Blocked', 'YAMLの検証エラーにより適用を拒否しました'),
+        title: t('YAML Hot-Reload Rejected', 'YAML検証エラーにより適用を拒否しました'),
         detail: msg,
       });
     } finally {
@@ -246,652 +220,345 @@ export const PoliciesGuardrailsTab: React.FC<PoliciesGuardrailsTabProps> = ({
     }
   };
 
+  if (loading && !policies) {
+    return (
+      <section aria-busy="true" className="flex flex-col gap-4">
+        <div className="ui-card" style={{ height: '280px' }}>
+          <div style={{ width: '100%', height: '100%', borderRadius: '6px', backgroundColor: 'var(--bg-inset)' }} />
+        </div>
+      </section>
+    );
+  }
+
+  if (error && !policies) {
+    return (
+      <section role="alert" className="ui-card flex flex-wrap items-center justify-between gap-4" style={{ borderColor: 'var(--danger-border)' }}>
+        <div className="flex flex-col gap-1">
+          <div className="inline-flex items-center gap-2">
+            <span className="ui-dot ui-dot-danger" />
+            <span style={{ fontWeight: 600, fontSize: 'var(--text-base)' }}>
+              {t('Unable to load security policies', 'セキュリティポリシーの取得に失敗しました')}
+            </span>
+          </div>
+          <div style={{ color: 'var(--fg-secondary)' }}>{error}</div>
+        </div>
+        <button type="button" className="ui-btn ui-btn-sm ui-btn-secondary" onClick={() => void onConfigReloaded()}>
+          {t('Retry', '再試行')}
+        </button>
+      </section>
+    );
+  }
+
+  if (!policies) {
+    return (
+      <section className="ui-card" style={{ padding: '24px' }}>
+        <span style={{ color: 'var(--fg-muted)' }}>{t('No policy configuration loaded.', 'ポリシー設定が読み込まれていません。')}</span>
+      </section>
+    );
+  }
+
   const enabledRulesCount = dlp.rules.filter((r) => r.enabled).length;
-  const orderedRoles = ['admin', 'developer', 'viewer'].filter(
-    (r) => rbac.roles[r] !== undefined
-  );
+  const orderedRoles = ['admin', 'developer', 'viewer'].filter((r) => rbac.roles[r] !== undefined);
   Object.keys(rbac.roles).forEach((r) => {
     if (!orderedRoles.includes(r)) orderedRoles.push(r);
   });
-
-  const getCategoryStyle = (cat: string) => {
-    switch (cat) {
-      case 'secret':
-        return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
-      case 'pii':
-        return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
-      default:
-        return 'bg-purple-500/15 text-purple-300 border-purple-500/30';
-    }
-  };
+  const activeHashShort = (configHash || rawHash || 'live').slice(0, 10);
 
   return (
-    <div className="space-y-6">
-      {/* Top Sticky Action Bar for Structured Guardrail Policies */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-slate-100 flex items-center gap-2">
-              <Shield className="w-4 h-4 text-emerald-400" />
-              {t(
-                'Zero-Downtime Security Policy & Guardrail Engine',
-                'ゼロダウンタイム・セキュリティポリシー & ガードレール設定'
-              )}
-            </h2>
-            <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[11px] text-cyan-300">
-              #{configHash || rawHash || 'live'}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            {t(
-              'Atomic pointer swap hot-reloads DLP rules, circuit breaker thresholds, and RBAC limits without dropping active SSE streams.',
-              'アトミックポインタ切替により、進行中のSSEストリームを切断せずにDLP・ブレーカー・RBAC設定を即時反映します。'
-            )}
-          </p>
+    <div className="flex flex-col gap-4 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="gk-subtabs" role="tablist" aria-label={t('Policy editor mode', '設定モード')}>
+          <button type="button" role="tab" aria-selected={subTab === 'structured'} className="gk-subtab-btn" onClick={() => setSubTab('structured')}>
+            {t('Guardrail Rules', 'ガードレール設定')}
+          </button>
+          <button type="button" role="tab" aria-selected={subTab === 'yaml'} className="gk-subtab-btn" onClick={() => setSubTab('yaml')}>
+            {t('Declarative YAML (gatekeep.yaml)', 'YAML ライブ編集 (gatekeep.yaml)')}
+          </button>
         </div>
 
-        <button
-          type="button"
-          disabled={applyingPolicies}
-          onClick={handleApplyPolicies}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition cursor-pointer disabled:opacity-50 shadow-md shadow-emerald-950/50"
-        >
-          <Save className="w-4 h-4" />
-          {applyingPolicies
-            ? t('Hot-Reloading...', 'ホットリロード中...')
-            : t('Apply Guardrail Policies', 'ガードレール設定を即時適用')}
-        </button>
-      </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span style={{ fontSize: 'var(--text-sm)', color: 'var(--fg-muted)' }}>
+            {t('Active hash:', '現在のハッシュ:')}{' '}
+            <code className="font-code" style={{ color: 'var(--fg-secondary)' }}>#{activeHashShort}</code>
+          </span>
 
-      {/* Section 1: DLP Guardrail Controls (Mode + 12 Rules) */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <EyeOff className="w-4 h-4 text-amber-400" />
-              {t(
-                'DLP Outbound Secret & PII Scanner (Linear-Time RE2 + Luhn Verification)',
-                'DLP 機密情報・個人情報スキャナー (線形時間 RE2 エンジン + Luhn検証)'
-              )}
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {t(
-                `${enabledRulesCount} of ${dlp.rules.length} detectors armed across API secrets, cloud tokens, Luhn-verified credit cards, and Japanese PII.`,
-                `全 ${dlp.rules.length} ルール中 ${enabledRulesCount} ルールが有効（APIキー・クラウドトークン・Luhn検証クレジットカード・日本の個人情報対応）。`
-              )}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={dlp.enabled}
-                onChange={(e) => setDlp((p) => ({ ...p, enabled: e.target.checked }))}
-                className="accent-emerald-500"
-              />
-              <span className="font-medium text-slate-200">
-                {t('DLP Scanner Enabled', 'DLPスキャン有効')}
-              </span>
-            </label>
-            <button
-              type="button"
-              onClick={() => setAllRules(true)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer"
-            >
-              {t('Enable All', '全ルール有効化')}
+          {subTab === 'structured' ? (
+            <button type="button" disabled={applyingPolicies} onClick={() => void handleApplyPolicies()} className="ui-btn ui-btn-primary">
+              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{applyingPolicies ? t('Applying…', '適用中…') : t('Apply Policies', 'ポリシーを適用')}</span>
             </button>
-          </div>
-        </div>
-
-        {/* Global DLP Mode Selector */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {(
-            [
-              {
-                mode: 'redact' as const,
-                title: t('Auto-Mask (redact)', '自動マスク (redact)'),
-                badge: '[REDACTED:<RULE_ID>]',
-                desc: t(
-                  'Replaces secrets & PII in-flight and forwards sanitized prompt safely to upstream LLM.',
-                  '機密・個人情報をインフライトで [REDACTED:...] に置換し、安全なプロンプトを上流LLMへ転送します。'
-                ),
-                accent: 'border-amber-500/60 bg-amber-500/10',
-              },
-              {
-                mode: 'block' as const,
-                title: t('Strict Reject (block)', '即時遮断 (block)'),
-                badge: 'HTTP 400 Bad Request',
-                desc: t(
-                  'Fails closed immediately with 400 dlp_policy_violation if any enabled detector matches.',
-                  '有効なルールに1件でも一致した場合、上流へ送信せず HTTP 400 で即座にリクエストを遮断します。'
-                ),
-                accent: 'border-rose-500/60 bg-rose-500/10',
-              },
-              {
-                mode: 'audit_only' as const,
-                title: t('Audit Only (audit_only)', '監査記録のみ (audit_only)'),
-                badge: 'Log & Pass-Through',
-                desc: t(
-                  'Forwards payload unmodified while recording matched rule telemetry in SQLite audit log.',
-                  'ペイロードを変更せずに転送しつつ、検出されたルール情報を監査ログに記録します。'
-                ),
-                accent: 'border-cyan-500/60 bg-cyan-500/10',
-              },
-            ]
-          ).map((item) => {
-            const active = dlp.mode === item.mode;
-            return (
-              <button
-                key={item.mode}
-                type="button"
-                onClick={() => setDlp((p) => ({ ...p, mode: item.mode }))}
-                className={`text-left rounded-xl p-3.5 border transition cursor-pointer ${
-                  active
-                    ? item.accent
-                    : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-xs font-semibold text-slate-100">{item.title}</span>
-                  <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[10px] text-slate-300">
-                    {item.badge}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">{item.desc}</p>
+          ) : (
+            <>
+              <button type="button" onClick={() => void loadRawYaml()} disabled={loadingYaml} className="ui-btn ui-btn-sm ui-btn-ghost">
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t('Reload', '再読込')}</span>
               </button>
-            );
-          })}
-        </div>
-
-        {/* 12 DLP Rule Toggle Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
-          {dlp.rules.map((rule) => (
-            <button
-              key={rule.id}
-              type="button"
-              onClick={() => toggleRule(rule.id)}
-              className={`text-left rounded-lg p-3 border transition cursor-pointer flex flex-col justify-between gap-2 ${
-                rule.enabled
-                  ? 'bg-slate-950/80 border-slate-700 hover:border-emerald-500/50'
-                  : 'bg-slate-950/30 border-slate-800/60 opacity-55 hover:opacity-80'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold text-slate-100 break-all">
-                  {rule.id}
-                </span>
-                <span
-                  className={`w-8 h-4 rounded-full p-0.5 transition flex items-center shrink-0 ${
-                    rule.enabled ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
-                  }`}
-                >
-                  <span className="w-3 h-3 rounded-full bg-white" />
-                </span>
-              </div>
-
-              <div className="text-xs text-slate-300">{rule.name}</div>
-
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span
-                  className={`px-1.5 py-0.5 rounded border font-mono text-[10px] uppercase ${getCategoryStyle(
-                    rule.category
-                  )}`}
-                >
-                  {rule.category}
-                </span>
-                {rule.id === 'CREDIT_CARD' && (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px]">
-                    Luhn Checksum
-                  </span>
-                )}
-                {rule.pattern && (
-                  <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono text-[10px] truncate max-w-[140px]">
-                    /{rule.pattern}/
-                  </span>
-                )}
-              </div>
-            </button>
-          ))}
+              <button type="button" onClick={() => void handleValidateYaml()} disabled={validatingYaml || loadingYaml || Boolean(yamlLoadError)} className="ui-btn ui-btn-sm ui-btn-secondary">
+                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{validatingYaml ? t('Validating…', '検証中…') : t('Validate YAML', '構文検証')}</span>
+              </button>
+              <button type="button" onClick={() => void handleSaveYaml()} disabled={savingYaml || loadingYaml || Boolean(yamlLoadError)} className="ui-btn ui-btn-primary">
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{savingYaml ? t('Saving…', '保存中…') : t('Save & Hot-Reload', '保存して即時反映')}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Section 2: AI Agent Runaway Circuit Breaker Sliders */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <Flame className="w-4 h-4 text-rose-400" />
-              {t(
-                'AI Agent Runaway Loop & Burst Circuit Breaker',
-                'AIエージェント無限ループ・バースト遮断サーキットブレーカー'
-              )}
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {t(
-                'Fingerprints canonical prompts via SHA-256 and trips into HTTP 429 OPEN state before infinite tool-call retries drain your LLM budget.',
-                '正規化プロンプトをSHA-256で指紋化し、LangGraph / Dify / n8n の無限リトライループが予算を食い潰す前に HTTP 429 で遮断します。'
-              )}
-            </p>
-          </div>
+      {subTab === 'structured' ? (
+        <div className="flex flex-col gap-4 min-w-0">
+          <section className="ui-table-card" aria-label={t('DLP detectors', 'DLP検出ルール')}>
+            <div className="flex flex-wrap items-center justify-between gap-3" style={{ padding: '12px 18px', borderBottom: '1px solid var(--border-default)' }}>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 style={{ margin: 0, fontSize: 'var(--text-base)', fontWeight: 600 }}>
+                  {t('DLP Secret & PII Detectors', 'DLP 機密・個人情報スキャナー')}
+                </h2>
+                <span className="tabular-nums" style={{ fontSize: 'var(--text-sm)', color: 'var(--fg-muted)' }}>
+                  {enabledRulesCount} / {dlp.rules.length} {t('enabled', '有効')}
+                </span>
+              </div>
 
-          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={breaker.enabled}
-              onChange={(e) => setBreaker((p) => ({ ...p, enabled: e.target.checked }))}
-              className="accent-emerald-500"
-            />
-            <span className="font-medium text-slate-200">
-              {t('Circuit Breaker Armed', 'ブレーカー有効')}
-            </span>
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {/* Slider 1: identical_threshold */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-300 flex items-center gap-1.5">
-                <Sliders className="w-3.5 h-3.5 text-rose-400" />
-                {t('Identical Call Threshold', '同一プロンプト閾値')}
-              </span>
-              <span className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-mono font-bold">
-                {breaker.identical_threshold} calls
-              </span>
-            </div>
-            <input
-              type="range"
-              min={2}
-              max={15}
-              value={breaker.identical_threshold}
-              onChange={(e) =>
-                setBreaker((p) => ({ ...p, identical_threshold: Number(e.target.value) }))
-              }
-              className="w-full cursor-pointer"
-            />
-            <div className="flex justify-between text-[10px] font-mono text-slate-500">
-              <span>2 (Strict)</span>
-              <span>identical_threshold</span>
-              <span>15</span>
-            </div>
-          </div>
-
-          {/* Slider 2: window_seconds */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-300">
-                {t('Loop Detection Window', 'ループ検知ウィンドウ')}
-              </span>
-              <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-mono font-bold">
-                {breaker.window_seconds}s
-              </span>
-            </div>
-            <input
-              type="range"
-              min={5}
-              max={120}
-              step={5}
-              value={breaker.window_seconds}
-              onChange={(e) =>
-                setBreaker((p) => ({ ...p, window_seconds: Number(e.target.value) }))
-              }
-              className="w-full cursor-pointer"
-            />
-            <div className="flex justify-between text-[10px] font-mono text-slate-500">
-              <span>5s</span>
-              <span>window_seconds</span>
-              <span>120s</span>
-            </div>
-          </div>
-
-          {/* Slider 3: burst_max_requests */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-300">
-                {t('Burst Max Requests', 'バースト最大要求数')}
-              </span>
-              <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono font-bold">
-                {breaker.burst_max_requests} / {breaker.burst_window_seconds}s
-              </span>
-            </div>
-            <input
-              type="range"
-              min={10}
-              max={200}
-              step={5}
-              value={breaker.burst_max_requests}
-              onChange={(e) =>
-                setBreaker((p) => ({ ...p, burst_max_requests: Number(e.target.value) }))
-              }
-              className="w-full cursor-pointer"
-            />
-            <div className="flex justify-between text-[10px] font-mono text-slate-500">
-              <span>10 reqs</span>
-              <span>burst_max_requests</span>
-              <span>200 reqs</span>
-            </div>
-          </div>
-
-          {/* Slider 4: cooldown_seconds */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-300">
-                {t('Open-Circuit Cooldown', '遮断クールダウン時間')}
-              </span>
-              <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-mono font-bold">
-                {breaker.cooldown_seconds}s
-              </span>
-            </div>
-            <input
-              type="range"
-              min={5}
-              max={120}
-              step={5}
-              value={breaker.cooldown_seconds}
-              onChange={(e) =>
-                setBreaker((p) => ({ ...p, cooldown_seconds: Number(e.target.value) }))
-              }
-              className="w-full cursor-pointer"
-            />
-            <div className="flex justify-between text-[10px] font-mono text-slate-500">
-              <span>5s</span>
-              <span>cooldown_seconds</span>
-              <span>120s</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Section 3: RBAC Role Matrix + Upstreams & OIDC SSO */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* RBAC Matrix */}
-        <div className="xl:col-span-7 bg-slate-900/80 border border-slate-800 rounded-xl p-5 space-y-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <Lock className="w-4 h-4 text-indigo-400" />
-              {t(
-                'RBAC Role Matrix (Route Prefixes, Methods, LLM Models & RPM)',
-                'RBAC ロール権限マトリクス (パス・HTTPメソッド・許可モデル・RPM制限)'
-              )}
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {t(
-                'Untrusted client X-GateKeep-* headers are stripped at ingress before evaluating role permissions.',
-                '外部からの偽装 X-GateKeep-* ヘッダーは最外層で完全除去された後、認証済みロール権限が適用されます。'
-              )}
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            {orderedRoles.map((roleName) => {
-              const role = rbac.roles[roleName];
-              if (!role) return null;
-              return (
-                <div
-                  key={roleName}
-                  className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-2.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={`px-2.5 py-0.5 rounded border font-mono text-xs font-bold uppercase ${getRoleBadgeClass(
-                        roleName
-                      )}`}
-                    >
-                      {roleName}
-                    </span>
-                    <div className="flex items-center gap-2 text-xs font-mono">
-                      <span className="text-slate-400">RPM Limit:</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={100000}
-                        value={role.rpm_limit}
-                        onChange={(e) => updateRoleRpm(roleName, Number(e.target.value))}
-                        className="w-20 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-right text-emerald-300 font-mono text-xs"
-                      />
-                      <span className="text-slate-500">req/min</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] font-mono">
-                    <div>
-                      <div className="text-slate-400 mb-1">{t('Allowed Prefixes', '許可パス')}:</div>
-                      <div className="flex flex-wrap gap-1">
-                        {role.allowed_prefixes.map((p) => (
-                          <span
-                            key={p}
-                            className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/25"
-                          >
-                            {p}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-slate-400 mb-1">{t('Allowed Methods', '許可メソッド')}:</div>
-                      <div className="flex flex-wrap gap-1">
-                        {role.allowed_methods.map((m) => (
-                          <span
-                            key={m}
-                            className="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700"
-                          >
-                            {m}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {role.denied_prefixes && role.denied_prefixes.length > 0 && (
-                    <div className="text-[11px] font-mono">
-                      <span className="text-rose-400 mr-2">{t('Denied Prefixes', '明示拒否パス')}:</span>
-                      <span className="inline-flex flex-wrap gap-1">
-                        {role.denied_prefixes.map((dp) => (
-                          <span
-                            key={dp}
-                            className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30"
-                          >
-                            {dp}
-                          </span>
-                        ))}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="text-[11px] font-mono">
-                    <span className="text-slate-400 mr-2">{t('Allowed Models', '許可LLMモデル')}:</span>
-                    <span className="inline-flex flex-wrap gap-1">
-                      {role.allowed_models.map((mdl) => (
-                        <span
-                          key={mdl}
-                          className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-200 border border-indigo-500/30"
-                        >
-                          {mdl}
-                        </span>
-                      ))}
-                    </span>
-                  </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="inline-flex items-center gap-2">
+                  <button type="button" role="switch" aria-checked={dlp.enabled} aria-label={t('DLP Scanner Enabled', 'DLPスキャン有効')} className="ui-switch" onClick={() => setDlp((p) => ({ ...p, enabled: !p.enabled }))}>
+                    <span className="ui-switch-thumb" />
+                  </button>
+                  <span style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}>
+                    {dlp.enabled ? t('Scanner Armed', 'スキャン有効') : t('Scanner Off', 'スキャン無効')}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        </div>
 
-        {/* Allowed Upstreams & OIDC SSO Discovery */}
-        <div className="xl:col-span-5 space-y-4">
-          {/* Allowed Upstreams */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                <Server className="w-4 h-4 text-cyan-400" />
-                {t('Allowlisted OSS Upstreams', '許可済み上流 OSS ターゲット')}
-              </h3>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px]">
-                <ShieldCheck className="w-3 h-3" />
-                SSRF Guard
-              </span>
+                <div className="ui-segmented ui-segmented-sm" role="group" aria-label={t('DLP action mode', 'DLP動作モード')}>
+                  {(
+                    [
+                      { mode: 'redact' as const, en: 'Auto-Mask (redact)', ja: '自動マスク (redact)' },
+                      { mode: 'block' as const, en: 'Reject (block)', ja: '即時遮断 (block)' },
+                      { mode: 'audit_only' as const, en: 'Audit Only', ja: '監査記録のみ' },
+                    ]
+                  ).map((m) => (
+                    <button key={m.mode} type="button" className="ui-segmented-btn" aria-pressed={dlp.mode === m.mode} onClick={() => setDlp((p) => ({ ...p, mode: m.mode }))}>
+                      {t(m.en, m.ja)}
+                    </button>
+                  ))}
+                </div>
+
+                <button type="button" onClick={() => setAllRules(true)} className="ui-btn ui-btn-sm ui-btn-secondary">
+                  {t('Enable All', 'すべて有効化')}
+                </button>
+              </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs font-mono">
+            <div className="w-full overflow-x-auto">
+              <table className="ui-table">
                 <thead>
-                  <tr className="text-left text-slate-400 border-b border-slate-800 text-[11px]">
-                    <th className="pb-2 pr-2">{t('Service', 'サービス')}</th>
-                    <th className="pb-2 pr-2">{t('Prefix', 'プレフィックス')}</th>
-                    <th className="pb-2">{t('Target URL', '転送先URL')}</th>
+                  <tr>
+                    <th scope="col">{t('Rule ID', 'ルールID')}</th>
+                    <th scope="col">{t('Detector Name', '検出対象')}</th>
+                    <th scope="col">{t('Category', '分類')}</th>
+                    <th scope="col">{t('Verification / Pattern', '検証方式 / パターン')}</th>
+                    <th scope="col" className="is-right">{t('Active', '有効')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {(policies?.upstreams ?? []).map((u) => (
-                    <tr key={u.name} className="text-slate-200">
-                      <td className="py-2 pr-2 font-semibold text-slate-100">{u.name}</td>
-                      <td className="py-2 pr-2 text-emerald-300">{u.path_prefix}</td>
-                      <td className="py-2 text-cyan-300 truncate max-w-[180px]">{u.target_url}</td>
+                <tbody>
+                  {dlp.rules.map((rule) => (
+                    <tr key={rule.id} style={{ opacity: rule.enabled ? 1 : 0.55 }}>
+                      <td className="font-code" style={{ fontSize: 'var(--text-sm)', fontWeight: 500, whiteSpace: 'nowrap' }}>{rule.id}</td>
+                      <td>{rule.name}</td>
+                      <td style={{ color: 'var(--fg-secondary)', whiteSpace: 'nowrap' }}>
+                        {rule.category === 'secret' ? t('Secret', '機密キー') : rule.category === 'pii' ? t('PII', '個人情報') : t('Custom', 'カスタム')}
+                      </td>
+                      <td className="font-code" style={{ fontSize: 'var(--text-xs)', color: 'var(--fg-muted)' }}>
+                        {rule.id === 'CREDIT_CARD' ? 'RE2 + Luhn checksum' : rule.pattern ? `/${rule.pattern}/` : `builtin:${rule.builtin || rule.id.toLowerCase()}`}
+                      </td>
+                      <td className="is-right">
+                        <button type="button" role="switch" aria-checked={rule.enabled} aria-label={`${rule.id} ${rule.name}`} className="ui-switch" onClick={() => toggleRule(rule.id)}>
+                          <span className="ui-switch-thumb" />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
 
-          {/* OIDC SSO Discovery Summary */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                <Globe className="w-4 h-4 text-emerald-400" />
-                {t('OIDC SSO Discovery (PKCE S256)', 'OIDC SSO 認証連携 (PKCE S256)')}
-              </h3>
-              <span
-                className={`px-2 py-0.5 rounded border font-mono text-[10px] font-semibold ${
-                  policies?.oidc?.enabled
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}
-              >
-                {policies?.oidc?.enabled ? 'ENABLED' : 'STANDBY (CONFIGURED)'}
-              </span>
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+            <section className="ui-table-card xl:col-span-5" aria-label={t('Circuit breaker thresholds', 'サーキットブレーカー閾値')}>
+              <div className="flex items-center justify-between gap-3" style={{ padding: '12px 18px', borderBottom: '1px solid var(--border-default)' }}>
+                <h2 style={{ margin: 0, fontSize: 'var(--text-base)', fontWeight: 600 }}>
+                  {t('Runaway Loop Circuit Breaker', '無限ループ・バースト遮断')}
+                </h2>
+                <div className="inline-flex items-center gap-2">
+                  <button type="button" role="switch" aria-checked={breaker.enabled} aria-label={t('Circuit Breaker Armed', 'サーキットブレーカー有効')} className="ui-switch" onClick={() => setBreaker((p) => ({ ...p, enabled: !p.enabled }))}>
+                    <span className="ui-switch-thumb" />
+                  </button>
+                  <span style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}>
+                    {breaker.enabled ? t('Armed', '有効') : t('Off', '無効')}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                {[
+                  {
+                    id: 'gk-brk-identical',
+                    label: t('Identical Prompt Threshold', '同一プロンプト連続閾値'),
+                    valueLabel: `${breaker.identical_threshold} ${t('calls', '回')}`,
+                    min: 2,
+                    max: 15,
+                    step: 1,
+                    value: breaker.identical_threshold,
+                    onChange: (v: number) => setBreaker((p) => ({ ...p, identical_threshold: v })),
+                  },
+                  {
+                    id: 'gk-brk-window',
+                    label: t('Detection Window', 'ループ検知ウィンドウ'),
+                    valueLabel: `${breaker.window_seconds} s`,
+                    min: 5,
+                    max: 120,
+                    step: 5,
+                    value: breaker.window_seconds,
+                    onChange: (v: number) => setBreaker((p) => ({ ...p, window_seconds: v })),
+                  },
+                  {
+                    id: 'gk-brk-burst',
+                    label: t('Burst Limit', 'バースト最大要求数'),
+                    valueLabel: `${breaker.burst_max_requests} / ${breaker.burst_window_seconds}s`,
+                    min: 10,
+                    max: 200,
+                    step: 5,
+                    value: breaker.burst_max_requests,
+                    onChange: (v: number) => setBreaker((p) => ({ ...p, burst_max_requests: v })),
+                  },
+                  {
+                    id: 'gk-brk-cooldown',
+                    label: t('Cooldown Duration', '遮断クールダウン時間'),
+                    valueLabel: `${breaker.cooldown_seconds} s`,
+                    min: 5,
+                    max: 120,
+                    step: 5,
+                    value: breaker.cooldown_seconds,
+                    onChange: (v: number) => setBreaker((p) => ({ ...p, cooldown_seconds: v })),
+                  },
+                ].map((row, idx, arr) => (
+                  <div key={row.id} style={{ padding: '12px 18px', borderBottom: idx < arr.length - 1 ? '1px solid var(--border-subtle)' : 'none', opacity: breaker.enabled ? 1 : 0.55 }}>
+                    <div className="flex items-center justify-between gap-3 mb-1.5">
+                      <label htmlFor={row.id} style={{ fontSize: 'var(--text-dense)', fontWeight: 500 }}>{row.label}</label>
+                      <span className="tabular-nums" style={{ fontWeight: 600, color: 'var(--fg-primary)' }}>{row.valueLabel}</span>
+                    </div>
+                    <input id={row.id} type="range" min={row.min} max={row.max} step={row.step} value={row.value} onChange={(e) => row.onChange(Number(e.target.value))} style={{ width: '100%', cursor: 'pointer' }} />
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <div className="xl:col-span-7 flex flex-col gap-4 min-w-0">
+              <section className="ui-table-card" aria-label={t('RBAC role matrix', 'RBACロール権限')}>
+                <div style={{ padding: '12px 18px', borderBottom: '1px solid var(--border-default)' }}>
+                  <h2 style={{ margin: 0, fontSize: 'var(--text-base)', fontWeight: 600 }}>
+                    {t('RBAC Role Matrix', 'RBAC ロール別権限 & レート制限')}
+                  </h2>
+                </div>
+                <div className="w-full overflow-x-auto">
+                  <table className="ui-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('Role', 'ロール')}</th>
+                        <th scope="col">{t('Allowed Routes', '許可パス')}</th>
+                        <th scope="col">{t('Denied Routes', '拒否パス')}</th>
+                        <th scope="col">{t('Methods', 'メソッド')}</th>
+                        <th scope="col" className="is-right">{t('RPM Limit', '上限 (req/min)')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orderedRoles.map((roleName) => {
+                        const r = rbac.roles[roleName];
+                        if (!r) return null;
+                        return (
+                          <tr key={roleName}>
+                            <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{roleName}</td>
+                            <td className="font-code" style={{ fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)' }}>{r.allowed_prefixes.join(', ')}</td>
+                            <td className="font-code" style={{ fontSize: 'var(--text-xs)', color: r.denied_prefixes && r.denied_prefixes.length > 0 ? 'var(--danger-fg)' : 'var(--fg-muted)' }}>
+                              {r.denied_prefixes && r.denied_prefixes.length > 0 ? r.denied_prefixes.join(', ') : '—'}
+                            </td>
+                            <td className="font-code" style={{ fontSize: 'var(--text-xs)', color: 'var(--fg-muted)' }}>{r.allowed_methods.join(', ')}</td>
+                            <td className="is-right">
+                              <input type="number" min={1} max={100000} aria-label={`${roleName} RPM limit`} value={r.rpm_limit} onChange={(e) => updateRoleRpm(roleName, Number(e.target.value))} className="ui-input ui-input-sm tabular-nums" style={{ width: '88px', textAlign: 'right' }} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="ui-table-card" aria-label={t('Upstreams and OIDC', '接続先上流・OIDC設定')}>
+                <div className="flex flex-wrap items-center justify-between gap-2" style={{ padding: '12px 18px', borderBottom: '1px solid var(--border-default)' }}>
+                  <h2 style={{ margin: 0, fontSize: 'var(--text-base)', fontWeight: 600 }}>
+                    {t('Allowlisted Upstreams & OIDC SSO', '許可済み上流ターゲット & OIDC 連携')}
+                  </h2>
+                  <span className="inline-flex items-center gap-1.5" style={{ fontSize: 'var(--text-sm)', color: 'var(--fg-secondary)' }}>
+                    <span className={`ui-dot ${policies.oidc?.enabled ? 'ui-dot-success' : 'ui-dot-neutral'}`} />
+                    <span>OIDC: {policies.oidc?.enabled ? t('Enabled', '有効') : t('Standby', '待機中')}</span>
+                  </span>
+                </div>
+                <div className="w-full overflow-x-auto">
+                  <table className="ui-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('Service', 'サービス')}</th>
+                        <th scope="col">{t('Route Prefix', 'プレフィックス')}</th>
+                        <th scope="col">{t('Target URL', '転送先 URL')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(policies.upstreams ?? []).map((u) => (
+                        <tr key={u.name}>
+                          <td style={{ fontWeight: 500 }}>{u.name}</td>
+                          <td className="font-code" style={{ fontSize: 'var(--text-sm)', color: 'var(--fg-secondary)' }}>{u.path_prefix}</td>
+                          <td className="font-code" style={{ fontSize: 'var(--text-sm)', color: 'var(--fg-muted)' }}>{u.target_url}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3" style={{ padding: '10px 18px', backgroundColor: 'var(--bg-subtle)', borderTop: '1px solid var(--border-default)', fontSize: 'var(--text-sm)', color: 'var(--fg-secondary)' }}>
+                  <span>{t('OIDC Provider:', 'OIDC プロバイダ:')} <span style={{ color: 'var(--fg-primary)', fontWeight: 500 }}>{policies.oidc?.provider_name || '—'}</span></span>
+                  <span>{t('Default Mapping:', '既定ロール:')} <span style={{ color: 'var(--fg-primary)', fontWeight: 500 }}>{policies.oidc?.default_role || 'developer'} @ {policies.oidc?.default_tenant || 'engineering'}</span></span>
+                </div>
+              </section>
             </div>
-
-            <div className="space-y-1.5 text-xs font-mono bg-slate-950/70 border border-slate-800 rounded-lg p-3">
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">Provider:</span>
-                <span className="text-slate-200 text-right truncate">
-                  {policies?.oidc?.provider_name || 'Enterprise OIDC'}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">Issuer:</span>
-                <span className="text-cyan-300 text-right truncate">
-                  {policies?.oidc?.issuer_url || '—'}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">Client ID:</span>
-                <span className="text-slate-200">{policies?.oidc?.client_id || '—'}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">Default Mapping:</span>
-                <span className="text-emerald-300">
-                  {policies?.oidc?.default_role || 'developer'} @{' '}
-                  {policies?.oidc?.default_tenant || 'engineering'}
-                </span>
-              </div>
+          </div>
+        </div>
+      ) : (
+        <section className="ui-table-card" aria-label={t('YAML configuration editor', 'YAML設定エディタ')}>
+          {yamlFeedback && (
+            <div role="status" style={{ padding: '10px 18px', backgroundColor: 'var(--bg-inset)', borderBottom: '1px solid var(--border-default)', borderLeft: `2px solid ${yamlFeedback.kind === 'invalid' ? 'var(--danger-solid)' : 'var(--success-solid)'}`, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span className={`ui-dot ${yamlFeedback.kind === 'invalid' ? 'ui-dot-danger' : 'ui-dot-success'}`} />
+              <span style={{ color: yamlFeedback.kind === 'invalid' ? 'var(--danger-fg)' : 'var(--fg-primary)', wordBreak: 'break-word' }}>{yamlFeedback.message}</span>
             </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Section 4: Live gatekeep.yaml Monospace Code Editor */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-5 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <FileCode2 className="w-4 h-4 text-cyan-400" />
-              {t(
-                'Live gatekeep.yaml Declarative Configuration Editor',
-                'gatekeep.yaml 宣言的コンフィグ・ライブエディタ'
-              )}
-              {rawHash && (
-                <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[11px] text-slate-300">
-                  #{rawHash}
-                </span>
-              )}
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {t(
-                'Validates YAML syntax, RE2 regex rules, JWT secret entropy, and SSRF cloud-metadata protections (169.254.169.254 / metadata.google.internal) before atomic reload.',
-                'YAML構文・RE2正規表現・JWTシークレット長・クラウドメタデータSSRF防止 (169.254.169.254等) を事前検証し、安全にホットリロードします。'
-              )}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={loadRawYaml}
-              disabled={loadingYaml}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingYaml ? 'animate-spin' : ''}`} />
-              {t('Reload File', '再読込')}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleValidateYaml}
-              disabled={validatingYaml}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/35 text-xs font-semibold cursor-pointer disabled:opacity-50"
-            >
-              <Key className="w-3.5 h-3.5" />
-              {validatingYaml
-                ? t('Validating...', '検証中...')
-                : t('Validate YAML', 'Validate YAML (検証)')}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSaveYaml}
-              disabled={savingYaml}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold cursor-pointer disabled:opacity-50"
-            >
-              <Save className="w-3.5 h-3.5" />
-              {savingYaml
-                ? t('Saving...', '適用中...')
-                : t('Save & Hot-Reload', 'Save & Hot-Reload (保存・即時反映)')}
-            </button>
-          </div>
-        </div>
-
-        {yamlFeedback && (
-          <div
-            className={`rounded-lg px-3.5 py-2.5 border text-xs font-mono flex items-start gap-2 ${
-              yamlFeedback.kind === 'invalid'
-                ? 'bg-rose-950/60 border-rose-500/50 text-rose-200'
-                : 'bg-emerald-950/60 border-emerald-500/50 text-emerald-200'
-            }`}
-          >
-            {yamlFeedback.kind === 'invalid' ? (
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            )}
-            <span className="break-all">{yamlFeedback.message}</span>
-          </div>
-        )}
-
-        <div className="relative">
-          <textarea
-            value={yamlText}
-            onChange={(e) => setYamlText(e.target.value)}
-            spellCheck={false}
-            rows={18}
-            aria-label="gatekeep.yaml editor"
-            className="w-full rounded-xl bg-slate-950 border border-slate-800 p-4 font-mono text-xs leading-relaxed text-slate-200 focus:outline-none focus:border-cyan-500 resize-y"
-          />
-        </div>
-      </div>
+          )}
+          {loadingYaml && !yamlText ? (
+            <div style={{ padding: '28px 18px', color: 'var(--fg-muted)' }}>
+              {t('Loading gatekeep.yaml…', 'gatekeep.yaml を読み込み中…')}
+            </div>
+          ) : yamlLoadError && !yamlText ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3" style={{ padding: '18px' }}>
+              <div className="inline-flex items-center gap-2" style={{ color: 'var(--danger-fg)' }}>
+                <span className="ui-dot ui-dot-danger" />
+                <span>{yamlLoadError}</span>
+              </div>
+              <button type="button" onClick={() => void loadRawYaml()} className="ui-btn ui-btn-sm ui-btn-secondary">{t('Retry Load', '再読込')}</button>
+            </div>
+          ) : (
+            <div style={{ padding: '14px 18px' }}>
+              <textarea value={yamlText} onChange={(e) => setYamlText(e.target.value)} spellCheck={false} rows={22} aria-label="gatekeep.yaml editor" className="ui-textarea font-code" style={{ width: '100%', resize: 'vertical' }} />
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

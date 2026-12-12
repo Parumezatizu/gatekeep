@@ -1,0 +1,645 @@
+/* ==========================================================================
+ * tokens.css — Derived 100% from design-playbook/TOKEN_CHEATSHEET.css
+ * Anti-Slop Pro UI Design Tokens (Light & Dark, OKLCH Perceptual Hierarchy)
+ * ========================================================================== */
+
+:root,
+[data-theme="light"],
+.light {
+  color-scheme: light;
+
+  /* 1. Brand Hue & Core Primitives (OKLCH Perceptually Uniform Scale) */
+  --brand-hue: 255;
+
+  /* Neutral Primitive Scale (Subtle cool-slate achromatic: Chroma 0.004) */
+  --neutral-0:    #ffffff;
+  --neutral-50:   oklch(0.985 0.002 var(--brand-hue));
+  --neutral-100:  oklch(0.968 0.003 var(--brand-hue));
+  --neutral-150:  oklch(0.945 0.004 var(--brand-hue));
+  --neutral-200:  oklch(0.918 0.005 var(--brand-hue));
+  --neutral-300:  oklch(0.855 0.007 var(--brand-hue));
+  --neutral-400:  oklch(0.710 0.010 var(--brand-hue));
+  --neutral-500:  oklch(0.555 0.012 var(--brand-hue));
+  --neutral-600:  oklch(0.450 0.012 var(--brand-hue));
+  --neutral-800:  oklch(0.250 0.010 var(--brand-hue));
+  --neutral-900:  oklch(0.175 0.008 var(--brand-hue));
+
+  /* 2. Surface Hierarchy */
+  --bg-canvas:    var(--neutral-50);
+  --bg-inset:     var(--neutral-100);
+  --bg-sidebar:   var(--neutral-50);
+  --bg-surface:   var(--neutral-0);
+  --bg-subtle:    var(--neutral-100);
+  --bg-elevated:  var(--neutral-0);
+  --bg-backdrop:  rgba(15, 23, 42, 0.35);
+
+  /* Interactive Surface States */
+  --bg-control:          var(--neutral-0);
+  --bg-control-hover:    var(--neutral-100);
+  --bg-control-active:   var(--neutral-150);
+  --bg-row-hover:        rgba(15, 23, 42, 0.035);
+  --bg-row-selected:     oklch(0.955 0.022 var(--brand-hue));
+  --bg-row-selected-unfocused: var(--neutral-100);
+
+  /* 3. 1px Hairline Borders (2-tier separation) */
+  --border-width:        1px;
+  --border-subtle:       oklch(0.945 0.004 var(--brand-hue));
+  --border-default:      var(--neutral-200);
+  --border-control:      var(--neutral-300);
+  --border-strong:       var(--neutral-500);
+  --border-alpha:        rgba(15, 23, 42, 0.08);
+
+  /* 4. Text & Icon Hierarchy */
+  --fg-primary:          var(--neutral-900);
+  --fg-secondary:        var(--neutral-600);
+  --fg-muted:            var(--neutral-500);
+  --fg-disabled:         var(--neutral-400);
+  --fg-on-accent:        #ffffff;
+  --fg-on-solid-neutral: #ffffff;
+
+  /* 5. Accent & Semantic Colors (<5% screen area) */
+  --cta-neutral-bg:       var(--neutral-900);
+  --cta-neutral-bg-hover: var(--neutral-800);
+
+  --accent-solid:        oklch(0.530 0.195 var(--brand-hue));
+  --accent-solid-hover:  oklch(0.475 0.190 var(--brand-hue));
+  --accent-fg:           oklch(0.490 0.190 var(--brand-hue));
+  --accent-subtle:       oklch(0.955 0.024 var(--brand-hue));
+  --accent-border:       oklch(0.840 0.075 var(--brand-hue));
+
+  --success-solid:       oklch(0.520 0.145 148);
+  --success-solid-hover: oklch(0.465 0.140 148);
+  --success-fg:          oklch(0.450 0.135 148);
+  --success-subtle:      oklch(0.960 0.025 148);
+  --success-border:      oklch(0.855 0.065 148);
+
+  --warning-solid:       oklch(0.680 0.155 75);
+  --warning-fg:          oklch(0.470 0.125 68);
+  --warning-subtle:      oklch(0.965 0.032 85);
+  --warning-border:      oklch(0.865 0.080 80);
+
+  --danger-solid:        oklch(0.545 0.205 27);
+  --danger-solid-hover:  oklch(0.485 0.195 27);
+  --danger-fg:           oklch(0.495 0.195 27);
+  --danger-subtle:       oklch(0.960 0.022 25);
+  --danger-border:       oklch(0.855 0.070 25);
+
+  /* 6. Focus Ring & Shadows */
+  --focus-ring-color:    oklch(0.560 0.195 var(--brand-hue));
+  --focus-ring-width:    2px;
+  --focus-ring-offset:   2px;
+  --focus-ring-alpha:    oklch(0.560 0.195 var(--brand-hue) / 0.28);
+
+  --shadow-none:         none;
+  --shadow-xs:           0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-popover:      0 4px 12px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-modal:        0 16px 40px -8px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+/* ==========================================================================
+ * PURE NEUTRAL DARK THEME ([data-theme="dark"] or .dark)
+ * OKLCH delta-L ~0.035 steps, zero neon glow, zero blue tint (chroma <= 0.004)
+ * ========================================================================== */
+[data-theme="dark"],
+.dark {
+  color-scheme: dark;
+
+  --neutral-0:    oklch(0.125 0.003 var(--brand-hue));
+  --neutral-50:   oklch(0.158 0.003 var(--brand-hue));
+  --neutral-100:  oklch(0.195 0.004 var(--brand-hue));
+  --neutral-150:  oklch(0.232 0.004 var(--brand-hue));
+  --neutral-200:  oklch(0.268 0.005 var(--brand-hue));
+  --neutral-300:  oklch(0.335 0.005 var(--brand-hue));
+  --neutral-400:  oklch(0.460 0.005 var(--brand-hue));
+  --neutral-500:  oklch(0.630 0.005 var(--brand-hue));
+  --neutral-600:  oklch(0.740 0.004 var(--brand-hue));
+  --neutral-800:  oklch(0.885 0.003 var(--brand-hue));
+  --neutral-900:  oklch(0.955 0.003 var(--brand-hue));
+
+  --bg-inset:     var(--neutral-0);
+  --bg-canvas:    var(--neutral-50);
+  --bg-sidebar:   oklch(0.176 0.003 var(--brand-hue));
+  --bg-surface:   var(--neutral-100);
+  --bg-subtle:    var(--neutral-150);
+  --bg-elevated:  var(--neutral-200);
+  --bg-backdrop:  rgba(1, 4, 9, 0.72);
+
+  --bg-control:          oklch(0.180 0.004 var(--brand-hue));
+  --bg-control-hover:    var(--neutral-150);
+  --bg-control-active:   var(--neutral-200);
+  --bg-row-hover:        rgba(255, 255, 255, 0.045);
+  --bg-row-selected:     oklch(0.255 0.032 var(--brand-hue));
+  --bg-row-selected-unfocused: rgba(255, 255, 255, 0.06);
+
+  --border-subtle:       rgba(255, 255, 255, 0.070);
+  --border-default:      rgba(255, 255, 255, 0.110);
+  --border-control:      rgba(255, 255, 255, 0.170);
+  --border-strong:       rgba(255, 255, 255, 0.280);
+  --border-alpha:        rgba(255, 255, 255, 0.100);
+
+  --fg-primary:          var(--neutral-900);
+  --fg-secondary:        var(--neutral-600);
+  --fg-muted:            var(--neutral-500);
+  --fg-disabled:         var(--neutral-400);
+  --fg-on-accent:        #ffffff;
+  --fg-on-solid-neutral: oklch(0.145 0.004 var(--brand-hue));
+
+  --cta-neutral-bg:       var(--neutral-900);
+  --cta-neutral-bg-hover: var(--neutral-800);
+
+  --accent-solid:        oklch(0.550 0.185 var(--brand-hue));
+  --accent-solid-hover:  oklch(0.600 0.185 var(--brand-hue));
+  --accent-fg:           oklch(0.740 0.145 var(--brand-hue));
+  --accent-subtle:       oklch(0.255 0.048 var(--brand-hue));
+  --accent-border:       oklch(0.420 0.105 var(--brand-hue));
+
+  --success-solid:       oklch(0.530 0.140 148);
+  --success-solid-hover: oklch(0.580 0.145 148);
+  --success-fg:          oklch(0.750 0.140 148);
+  --success-subtle:      oklch(0.245 0.042 148);
+  --success-border:      oklch(0.400 0.085 148);
+
+  --warning-solid:       oklch(0.640 0.145 75);
+  --warning-fg:          oklch(0.800 0.135 80);
+  --warning-subtle:      oklch(0.255 0.045 78);
+  --warning-border:      oklch(0.430 0.090 78);
+
+  --danger-solid:        oklch(0.540 0.190 27);
+  --danger-solid-hover:  oklch(0.590 0.195 27);
+  --danger-fg:           oklch(0.730 0.160 25);
+  --danger-subtle:       oklch(0.250 0.050 25);
+  --danger-border:       oklch(0.420 0.110 25);
+
+  --focus-ring-color:    oklch(0.680 0.165 var(--brand-hue));
+  --focus-ring-alpha:    oklch(0.680 0.165 var(--brand-hue) / 0.32);
+
+  --shadow-xs:           none;
+  --shadow-popover:      0 0 0 1px rgba(255, 255, 255, 0.10), 0 8px 24px rgba(1, 4, 9, 0.72);
+  --shadow-modal:        0 0 0 1px rgba(255, 255, 255, 0.12), 0 20px 48px rgba(1, 4, 9, 0.85);
+}
+
+/* 7. Typography, Spacing, Radii & Motion Tokens */
+:root {
+  --font-sans: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --font-display: "Inter Display", "Inter", "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular,
+    "SF Mono", Menlo, Consolas, monospace;
+
+  --text-xs:      0.6875rem; /* 11px */
+  --leading-xs:   0.875rem;
+  --tracking-xs:  0.01em;
+
+  --text-sm:      0.75rem;   /* 12px */
+  --leading-sm:   1rem;
+  --tracking-sm:  0em;
+
+  --text-dense:   0.8125rem; /* 13px */
+  --leading-dense:1.125rem;
+  --tracking-dense:-0.006em;
+
+  --text-base:    0.875rem;  /* 14px */
+  --leading-base: 1.25rem;
+  --tracking-base:-0.008em;
+
+  --text-lg:      1rem;      /* 16px */
+  --leading-lg:   1.5rem;
+  --tracking-lg:  -0.014em;
+
+  --text-xl:      1.25rem;   /* 20px */
+  --leading-xl:   1.75rem;
+  --tracking-xl:  -0.02em;
+
+  --text-kpi:     1.5rem;    /* 24px */
+  --leading-kpi:  1.875rem;
+  --tracking-kpi: -0.022em;
+
+  --weight-regular:  400;
+  --weight-medium:   500;
+  --weight-semibold: 600;
+
+  --space-0:   0px;
+  --space-0-5: 2px;
+  --space-1:   4px;
+  --space-1-5: 6px;
+  --space-2:   8px;
+  --space-2-5: 10px;
+  --space-3:   12px;
+  --space-4:   16px;
+  --space-5:   20px;
+  --space-6:   24px;
+  --space-8:   32px;
+  --space-10:  40px;
+  --space-12:  48px;
+
+  --control-h-sm:      28px;
+  --control-h-md:      32px;
+  --control-h-lg:      36px;
+  --sidebar-w:         232px;
+  --inspector-w:       280px;
+  --topbar-h:          48px;
+
+  --radius-none: 0px;
+  --radius-xs:   4px;
+  --radius-sm:   6px;
+  --radius-md:   8px;
+  --radius-lg:   12px;
+  --radius-pill: 9999px;
+
+  --duration-instant: 0ms;
+  --duration-fast:    80ms;
+  --duration-normal:  140ms;
+  --duration-modal:   180ms;
+  --ease-out-cubic:   cubic-bezier(0.33, 1, 0.68, 1);
+
+  --chart-1: oklch(0.56 0.18 var(--brand-hue));
+  --chart-2: oklch(0.64 0.14 175);
+  --chart-3: oklch(0.68 0.15 75);
+  --chart-4: oklch(0.60 0.17 310);
+  --chart-5: oklch(0.60 0.18 25);
+  --chart-neutral: var(--neutral-400);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast:   0.01ms;
+    --duration-normal: 0.01ms;
+    --duration-modal:  0.01ms;
+  }
+}
+
+/* 8. Reference Component Primitives */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--fg-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-dense);
+  line-height: var(--leading-dense);
+  letter-spacing: var(--tracking-dense);
+  font-weight: var(--weight-regular);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.font-code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.ui-card {
+  background-color: var(--bg-surface);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: var(--space-4) var(--space-5);
+  box-shadow: var(--shadow-none);
+}
+
+.ui-table-card {
+  background-color: var(--bg-surface);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 0;
+  overflow: hidden;
+}
+
+.ui-popover {
+  background-color: var(--bg-elevated);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: var(--space-1);
+  box-shadow: var(--shadow-popover);
+}
+
+.ui-modal {
+  background-color: var(--bg-elevated);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5) var(--space-6);
+  box-shadow: var(--shadow-modal);
+}
+
+.ui-input,
+.ui-select {
+  height: var(--control-h-md);
+  padding: 0 var(--space-2-5);
+  background-color: var(--bg-control);
+  color: var(--fg-primary);
+  border: var(--border-width) solid var(--border-control);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--text-dense);
+  font-weight: var(--weight-regular);
+}
+.ui-input::placeholder {
+  color: var(--fg-disabled);
+}
+.ui-input:focus-visible,
+.ui-select:focus-visible {
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 0px;
+}
+
+.ui-input-sm,
+.ui-select-sm {
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.ui-textarea {
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--bg-control);
+  color: var(--fg-primary);
+  border: var(--border-width) solid var(--border-control);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--text-dense);
+  line-height: var(--leading-base);
+}
+.ui-textarea.font-code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.ui-textarea::placeholder {
+  color: var(--fg-disabled);
+}
+.ui-textarea:focus-visible {
+  border-color: var(--focus-ring-color);
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 0px;
+}
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  height: var(--control-h-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--text-dense);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition: none;
+  white-space: nowrap;
+}
+.ui-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-btn-sm {
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2-5);
+  font-size: var(--text-sm);
+}
+
+.ui-btn-primary {
+  background-color: var(--accent-solid);
+  color: var(--fg-on-accent);
+  border: var(--border-width) solid rgba(0, 0, 0, 0.12);
+}
+.ui-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-solid-hover);
+}
+
+.ui-btn-secondary {
+  background-color: var(--bg-control);
+  color: var(--fg-primary);
+  border: var(--border-width) solid var(--border-control);
+}
+.ui-btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-control-hover);
+}
+
+.ui-btn-ghost {
+  background-color: transparent;
+  color: var(--fg-secondary);
+  border: var(--border-width) solid transparent;
+}
+.ui-btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-control-hover);
+  color: var(--fg-primary);
+}
+
+.ui-btn-danger-ghost {
+  background-color: var(--bg-control);
+  color: var(--danger-fg);
+  border: var(--border-width) solid var(--border-control);
+}
+.ui-btn-danger-ghost:hover:not(:disabled) {
+  background-color: var(--danger-solid);
+  color: #ffffff;
+  border-color: var(--danger-solid);
+}
+
+/* 6px Solid Status Dot (Replaces translucent colored badge slop) */
+.ui-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.ui-dot-success {
+  background-color: var(--success-solid);
+}
+.ui-dot-warning {
+  background-color: var(--warning-solid);
+}
+.ui-dot-danger {
+  background-color: var(--danger-solid);
+}
+.ui-dot-neutral {
+  background-color: var(--fg-muted);
+}
+
+/* Subtle Kbd Shortcut Tag (Neutral only) */
+.ui-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  height: 18px;
+  border-radius: var(--radius-xs);
+  border: var(--border-width) solid var(--border-default);
+  background-color: var(--bg-subtle);
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
+/* Segmented Control Group (Achromatic) */
+.ui-segmented {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-md);
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid var(--border-control);
+  background-color: var(--bg-subtle);
+  gap: 2px;
+  user-select: none;
+}
+
+.ui-segmented-sm {
+  height: var(--control-h-sm);
+}
+
+.ui-segmented-btn {
+  height: 100%;
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-xs);
+  border: var(--border-width) solid transparent;
+  background-color: transparent;
+  color: var(--fg-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: none;
+  white-space: nowrap;
+}
+.ui-segmented-btn:hover {
+  color: var(--fg-primary);
+}
+.ui-segmented-btn[aria-pressed="true"],
+.ui-segmented-btn[aria-selected="true"] {
+  background-color: var(--bg-surface);
+  color: var(--fg-primary);
+  border-color: var(--border-default);
+}
+
+/* Clean Data Table (Zero Double Borders) */
+.ui-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.ui-table th {
+  height: 32px;
+  padding: 0 14px;
+  background-color: var(--bg-inset);
+  border-bottom: var(--border-width) solid var(--border-default);
+  text-align: left;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  user-select: none;
+}
+.ui-table th.is-right,
+.ui-table td.is-right {
+  text-align: right;
+}
+.ui-table tbody tr {
+  height: 36px;
+}
+.ui-table tbody tr.is-interactive {
+  /* Creates exact row-scoped containing block for stretched-link <button> overlay */
+  transform: translateZ(0);
+}
+.ui-table tbody tr.is-interactive:hover td,
+.ui-table tbody tr.is-interactive:focus-within td {
+  background-color: var(--bg-row-hover);
+}
+.ui-table tbody tr[data-selected="true"] td {
+  background-color: var(--bg-row-selected);
+}
+.ui-table td {
+  height: 36px;
+  padding: 0 14px;
+  border-bottom: var(--border-width) solid var(--border-subtle);
+  font-size: var(--text-dense);
+  color: var(--fg-primary);
+  vertical-align: middle;
+}
+.ui-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Stretched-link button inside first cell of an interactive table row */
+.ui-row-link-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ui-row-link-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* 4px Neutral Track Progress Bar */
+.ui-meter-track {
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-inset);
+  overflow: hidden;
+}
+.ui-meter-fill {
+  height: 100%;
+  transition: none;
+}
+
+/* Neutral Switch Control (Achromatic, no neon green pill spam) */
+.ui-switch {
+  display: inline-flex;
+  align-items: center;
+  width: 30px;
+  height: 16px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  border: var(--border-width) solid var(--border-control);
+  background-color: var(--bg-inset);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: none;
+}
+.ui-switch[aria-checked="true"] {
+  background-color: var(--neutral-800);
+  border-color: var(--neutral-800);
+  justify-content: flex-end;
+}
+.ui-switch[aria-checked="false"] {
+  justify-content: flex-start;
+}
+.ui-switch-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+}
+[data-theme="dark"] .ui-switch[aria-checked="true"] {
+  background-color: var(--neutral-800);
+  border-color: var(--neutral-800);
+}
+[data-theme="dark"] .ui-switch[aria-checked="true"] .ui-switch-thumb {
+  background-color: var(--neutral-50);
+}

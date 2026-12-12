@@ -1,21 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import {
-  Check,
-  Copy,
-  Download,
-  Eye,
-  FileJson,
-  FileSpreadsheet,
-  Filter,
-  Pause,
-  Play,
-  Search,
-  ShieldAlert,
-  X,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, Copy, Download, Pause, Play, Search, X } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import type { AuditEvent, TenantRecord } from '../types';
+import type { AuditEvent, TabId, TenantRecord } from '../types';
 import {
   formatDateTime,
   formatJPY,
@@ -23,48 +10,68 @@ import {
   formatNumber,
   formatTimeShort,
   formatUSD,
-  getActionBadge,
-  getRoleBadgeClass,
+  getVerdictMeta,
   renderHighlightedRedactions,
 } from '../utils/format';
 
 interface LiveAuditTabProps {
   events: AuditEvent[];
   tenants: TenantRecord[];
+  usdToJpy: number;
   wsConnected: boolean;
   streamPaused: boolean;
   pausedQueueCount: number;
+  loading: boolean;
+  error: string | null;
+  onRefresh: () => void;
   onTogglePause: () => void;
   selectedEvent: AuditEvent | null;
   onSelectEvent: (ev: AuditEvent | null) => void;
+  onNavigate: (tab: TabId) => void;
 }
 
-const ACTION_FILTERS: Array<{ value: string; en: string; ja: string }> = [
-  { value: '', en: 'All', ja: 'すべて' },
+const ACTION_OPTIONS: Array<{ value: string; en: string; ja: string }> = [
+  { value: '', en: 'All Verdicts', ja: 'すべての判定' },
   { value: 'allowed', en: 'Allowed', ja: '許可 (Allowed)' },
   { value: 'dlp_redacted', en: 'DLP Redacted', ja: 'DLP マスク' },
   { value: 'dlp_blocked', en: 'DLP Blocked', ja: 'DLP 遮断' },
-  { value: 'quota_exceeded', en: 'Quota Exceeded', ja: '予算超過' },
-  { value: 'breaker_tripped', en: 'Breaker Tripped', ja: '暴走遮断' },
-  { value: 'rbac_denied', en: 'RBAC Denied', ja: 'RBAC 拒否' },
+  { value: 'quota_exceeded', en: 'Quota Limit (429)', ja: '予算上限 (429)' },
+  { value: 'breaker_tripped', en: 'Loop Breaker (429)', ja: 'ループ遮断 (429)' },
+  { value: 'rbac_denied', en: 'RBAC Denied (403)', ja: 'RBAC 拒否 (403)' },
+  { value: 'auth_failed', en: 'Auth Failed (401)', ja: '認証失敗 (401)' },
 ];
 
 export const LiveAuditTab: React.FC<LiveAuditTabProps> = ({
   events,
   tenants,
+  usdToJpy,
   wsConnected,
   streamPaused,
   pausedQueueCount,
+  loading,
+  error,
+  onRefresh,
   onTogglePause,
   selectedEvent,
   onSelectEvent,
+  onNavigate,
 }) => {
   const { lang, t } = useI18n();
+  const isJa = lang === 'ja';
 
   const [actionFilter, setActionFilter] = useState<string>('');
   const [tenantFilter, setTenantFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedReqId, setCopiedReqId] = useState(false);
+
+  useEffect(() => {
+    if (!selectedEvent) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onSelectEvent(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedEvent, onSelectEvent]);
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -115,274 +122,261 @@ export const LiveAuditTab: React.FC<LiveAuditTabProps> = ({
       setCopiedReqId(true);
       setTimeout(() => setCopiedReqId(false), 2000);
     } catch {
-      setCopiedReqId(false);
+      const el = document.createElement('textarea');
+      el.value = reqId;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      setCopiedReqId(true);
+      setTimeout(() => setCopiedReqId(false), 2000);
     }
   };
 
+  const tableState: 'loading' | 'error' | 'empty_all' | 'empty_filtered' | 'content' =
+    loading && events.length === 0
+      ? 'loading'
+      : error && events.length === 0
+        ? 'error'
+        : events.length === 0
+          ? 'empty_all'
+          : filteredEvents.length === 0
+            ? 'empty_filtered'
+            : 'content';
+
+  const fxRate = usdToJpy || 152.0;
+
   return (
-    <div className="space-y-4 relative">
-      {/* Toolbar: Live Stream Controls, Search, Tenant Filter, Export */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
+    <div className="flex flex-col gap-4 min-w-0">
+      <section className="ui-card flex flex-col gap-3" style={{ padding: '12px 16px' }} aria-label={t('Audit stream controls', '監査ストリーム操作')}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onTogglePause}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-                streamPaused
-                  ? 'bg-amber-500/20 text-amber-200 border-amber-500/40 hover:bg-amber-500/30'
-                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35 hover:bg-emerald-500/25'
-              }`}
-            >
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={onTogglePause} className="ui-btn ui-btn-sm ui-btn-secondary">
               {streamPaused ? (
                 <>
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  {t('Resume Live Stream', 'ライブ配信を再開')}
-                  {pausedQueueCount > 0 && (
-                    <span className="ml-1 px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 font-mono text-[10px] font-bold">
-                      +{pausedQueueCount}
-                    </span>
-                  )}
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {t('Resume Stream', '配信を再開')}
+                    {pausedQueueCount > 0 ? ` (+${pausedQueueCount})` : ''}
+                  </span>
                 </>
               ) : (
                 <>
-                  <Pause className="w-3.5 h-3.5" />
-                  {t('Pause Live Stream', '一時停止')}
+                  <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('Pause Stream', '一時停止')}</span>
                 </>
               )}
             </button>
 
-            <span className="text-xs font-mono text-slate-400">
-              {wsConnected
-                ? t('WS /admin/ws/events: LIVE', 'WS /admin/ws/events: リアルタイム接続中')
-                : t('WS: Reconnecting...', 'WS: 再接続中...')}
-              {' · '}
-              <strong className="text-slate-200">{filteredEvents.length}</strong>{' '}
-              {t('events shown', '件表示')}
+            <span className="inline-flex items-center gap-2" style={{ fontSize: 'var(--text-sm)', color: 'var(--fg-secondary)' }}>
+              <span className={`ui-dot ${streamPaused ? 'ui-dot-warning' : wsConnected ? 'ui-dot-success' : 'ui-dot-warning'}`} />
+              <span>
+                {streamPaused
+                  ? t('Stream Paused', '一時停止中')
+                  : wsConnected
+                    ? t('Live Stream Connected', 'リアルタイム接続中')
+                    : t('Reconnecting…', '再接続中…')}
+              </span>
+              <span style={{ color: 'var(--fg-muted)' }}>·</span>
+              <span className="tabular-nums">
+                {formatNumber(filteredEvents.length)} / {formatNumber(events.length)} {t('events', '件')}
+              </span>
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <a
-              href={api.getAuditExportUrl('csv', {
-                action: actionFilter || undefined,
-                tenant_id: tenantFilter || undefined,
-                search: searchQuery.trim() || undefined,
-              })}
-              onClick={(e) => {
-                e.preventDefault();
-                handleExport('csv');
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition cursor-pointer"
+              href={api.getAuditExportUrl('csv', { action: actionFilter || undefined, tenant_id: tenantFilter || undefined, search: searchQuery.trim() || undefined })}
+              onClick={(e) => { e.preventDefault(); handleExport('csv'); }}
+              className="ui-btn ui-btn-sm ui-btn-secondary"
+              style={{ textDecoration: 'none' }}
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-              Export CSV
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Export CSV</span>
             </a>
-
             <a
-              href={api.getAuditExportUrl('json', {
-                action: actionFilter || undefined,
-                tenant_id: tenantFilter || undefined,
-                search: searchQuery.trim() || undefined,
-              })}
-              onClick={(e) => {
-                e.preventDefault();
-                handleExport('json');
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition cursor-pointer"
+              href={api.getAuditExportUrl('json', { action: actionFilter || undefined, tenant_id: tenantFilter || undefined, search: searchQuery.trim() || undefined })}
+              onClick={(e) => { e.preventDefault(); handleExport('json'); }}
+              className="ui-btn ui-btn-sm ui-btn-secondary"
+              style={{ textDecoration: 'none' }}
             >
-              <FileJson className="w-3.5 h-3.5 text-cyan-400" />
-              Export JSON
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Export JSON</span>
             </a>
           </div>
         </div>
 
-        {/* Search + Tenant Dropdown */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+          <div className="sm:col-span-2 lg:col-span-6 relative flex items-center">
+            <Search className="w-3.5 h-3.5 pointer-events-none" style={{ position: 'absolute', left: '10px', color: 'var(--fg-muted)' }} aria-hidden="true" />
             <input
-              type="text"
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t(
-                'Search request ID, user, path, model, DLP rule (OPENAI_KEY, CREDIT_CARD...), or sanitized preview...',
-                'リクエストID・ユーザー・パス・モデル・DLPルール (OPENAI_KEY等)・ペイロードで検索...'
+                'Search request ID, user, path, model, DLP rule (OPENAI_KEY…), or preview…',
+                'リクエストID・ユーザー・パス・モデル・DLPルール (OPENAI_KEY等) で検索…'
               )}
-              className="w-full pl-9 pr-8 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-100 focus:outline-none focus:border-cyan-500"
+              aria-label={t('Search audit events', '監査イベント検索')}
+              className="ui-input"
+              style={{ width: '100%', paddingLeft: '30px' }}
             />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
 
-          <div className="md:col-span-4 flex items-center gap-2">
-            <Filter className="w-4 h-4 text-slate-400 shrink-0" />
-            <select
-              value={tenantFilter}
-              onChange={(e) => setTenantFilter(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-100 focus:outline-none focus:border-cyan-500"
-            >
+          <div className="lg:col-span-3">
+            <select value={tenantFilter} onChange={(e) => setTenantFilter(e.target.value)} aria-label={t('Filter by tenant', 'テナント絞り込み')} className="ui-select" style={{ width: '100%' }}>
               <option value="">{t('All Tenants', 'すべてのテナント')}</option>
-              {(tenants.length > 0
-                ? tenants.map((tn) => tn.id)
-                : ['engineering', 'ops-automation', 'sandbox-tight', 'audit-viewers']
-              ).map((id) => (
-                <option key={id} value={id}>
-                  {id}
+              {(tenants.length > 0 ? tenants.map((tn) => tn.id) : ['engineering', 'ops-automation', 'sandbox-tight', 'audit-viewers']).map((id) => (
+                <option key={id} value={id}>{id}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="lg:col-span-3">
+            <select value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} aria-label={t('Filter by verdict', '判定ステータス絞り込み')} className="ui-select" style={{ width: '100%' }}>
+              {ACTION_OPTIONS.map((opt) => (
+                <option key={opt.value || 'all'} value={opt.value}>
+                  {isJa ? opt.ja : opt.en}
                 </option>
               ))}
             </select>
           </div>
         </div>
+      </section>
 
-        {/* Status / Action Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          {ACTION_FILTERS.map((f) => {
-            const active = actionFilter === f.value;
-            return (
-              <button
-                key={f.value || 'all'}
-                type="button"
-                onClick={() => setActionFilter(f.value)}
-                className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer ${
-                  active
-                    ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50 font-semibold'
-                    : 'bg-slate-950/70 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200'
-                }`}
-              >
-                {lang === 'ja' ? f.ja : f.en}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Audit Log Streaming Table */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-xl overflow-hidden">
-        {filteredEvents.length === 0 ? (
-          <div className="py-12 px-4 text-center text-xs text-slate-400">
-            {t(
-              'No audit events match the active filters. Run traffic in the Interactive Playground to inspect live requests & DLP diffs!',
-              '条件に一致する監査イベントがありません。Interactive Playground からトラフィックを送信するとリアルタイムに表示されます。'
-            )}
+      <section className="ui-table-card" aria-label={t('Audit log table', '監査ログ一覧')}>
+        {tableState === 'loading' && (
+          <div aria-busy="true" style={{ padding: '28px 18px', color: 'var(--fg-muted)' }}>
+            {t('Loading audit ledger…', '監査ログを読み込み中…')}
           </div>
-        ) : (
-          <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
-            <table className="w-full text-xs">
-              <thead className="bg-slate-950/90 sticky top-0 z-10 border-b border-slate-800">
-                <tr className="text-left text-slate-400 font-mono text-[11px]">
-                  <th className="py-3 px-3">{t('Timestamp', '時刻')}</th>
-                  <th className="py-3 px-3">{t('Status & Action', 'ステータス / 判定')}</th>
-                  <th className="py-3 px-3">{t('Tenant & Principal', 'テナント / ユーザー')}</th>
-                  <th className="py-3 px-3">{t('Request & Upstream', 'リクエスト / 上流')}</th>
-                  <th className="py-3 px-3">{t('Model & DLP', 'モデル / DLP検出')}</th>
-                  <th className="py-3 px-3 text-right">{t('Tokens & Cost', 'トークン / コスト')}</th>
-                  <th className="py-3 px-3 text-right">{t('Latency', 'レイテンシ')}</th>
-                  <th className="py-3 px-3 text-center">{t('Inspect', '詳細')}</th>
+        )}
+
+        {tableState === 'error' && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3" style={{ padding: '18px' }}>
+            <div className="inline-flex items-center gap-2">
+              <span className="ui-dot ui-dot-danger" />
+              <span style={{ color: 'var(--danger-fg)', fontWeight: 500 }}>
+                {t('Failed to load audit events:', '監査イベントの取得に失敗:')} {error}
+              </span>
+            </div>
+            <button type="button" className="ui-btn ui-btn-sm ui-btn-secondary" onClick={onRefresh}>
+              {t('Retry', '再試行')}
+            </button>
+          </div>
+        )}
+
+        {tableState === 'empty_all' && (
+          <div className="flex flex-col items-start gap-2" style={{ padding: '28px 20px' }}>
+            <div className="inline-flex items-center gap-2">
+              <span className="ui-dot ui-dot-neutral" />
+              <span style={{ fontWeight: 600 }}>{t('No audit events captured yet', '監査イベントがまだ記録されていません')}</span>
+            </div>
+            <p style={{ margin: 0, color: 'var(--fg-secondary)' }}>
+              {t(
+                'Run a live traffic scenario in Playground to inspect real-time requests and DLP redaction diffs.',
+                '検証ラボ (Playground) でテストトラフィックを実行するとリアルタイムに監査イベントが記録されます。'
+              )}
+            </p>
+            <button type="button" className="ui-btn ui-btn-sm ui-btn-secondary mt-1" onClick={() => onNavigate('playground')}>
+              {t('Open Playground', '検証ラボを開く')}
+            </button>
+          </div>
+        )}
+
+        {tableState === 'empty_filtered' && (
+          <div className="flex flex-wrap items-center justify-between gap-3" style={{ padding: '24px 18px' }}>
+            <span style={{ color: 'var(--fg-muted)' }}>
+              {t('No events match the active search or filter criteria.', '現在の検索・絞り込み条件に一致するイベントがありません。')}
+            </span>
+            <button
+              type="button"
+              className="ui-btn ui-btn-sm ui-btn-secondary"
+              onClick={() => { setActionFilter(''); setTenantFilter(''); setSearchQuery(''); }}
+            >
+              {t('Reset Filters', 'フィルタを解除')}
+            </button>
+          </div>
+        )}
+
+        {tableState === 'content' && (
+          <div className="w-full overflow-x-auto" style={{ maxHeight: '620px', overflowY: 'auto' }}>
+            <table className="ui-table">
+              <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
+                <tr>
+                  <th scope="col">{t('Time', '時刻')}</th>
+                  <th scope="col">{t('Verdict', '判定')}</th>
+                  <th scope="col">{t('Tenant / Principal', 'テナント / ユーザー')}</th>
+                  <th scope="col">{t('Endpoint', 'エンドポイント')}</th>
+                  <th scope="col">{t('Model', 'モデル')}</th>
+                  <th scope="col" className="is-right">{t('Findings', '検出数')}</th>
+                  <th scope="col" className="is-right">{t('Tokens & Cost', 'トークン & コスト')}</th>
+                  <th scope="col" className="is-right">{t('Latency', '遅延')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody>
                 {filteredEvents.map((ev) => {
-                  const badge = getActionBadge(ev.action);
-                  const isSelected =
-                    selectedEvent &&
-                    (selectedEvent.id === ev.id ||
-                      selectedEvent.request_id === ev.request_id);
+                  const verdict = getVerdictMeta(ev.action, ev.status_code);
+                  const isSelected = Boolean(
+                    selectedEvent && (selectedEvent.id === ev.id || selectedEvent.request_id === ev.request_id)
+                  );
                   const findings = ev.dlp_findings ?? [];
+                  const hitCount = findings.reduce((sum, f) => sum + f.count, 0);
+                  const evJpy = ev.cost_jpy ?? ev.cost_usd * fxRate;
 
                   return (
                     <tr
                       key={ev.id || ev.request_id}
-                      onClick={() => onSelectEvent(ev)}
-                      className={`cursor-pointer transition ${
-                        isSelected
-                          ? 'bg-cyan-500/15'
-                          : 'hover:bg-slate-800/50'
-                      }`}
+                      className="is-interactive"
+                      data-selected={isSelected ? 'true' : undefined}
+                      style={{ position: 'relative' }}
                     >
-                      <td className="py-2.5 px-3 text-slate-400 whitespace-nowrap">
-                        {formatTimeShort(ev.timestamp)}
-                      </td>
-
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10px] font-semibold ${badge.classes}`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${badge.dotClass}`} />
-                          {ev.status_code} · {lang === 'ja' ? badge.jaLabel : badge.label}
-                        </span>
-                      </td>
-
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="text-slate-100">{ev.user_id || 'anonymous'}</div>
-                        <div className="text-[10px] text-slate-400">
-                          <span className="text-cyan-300">{ev.tenant_id || '—'}</span> ·{' '}
-                          <span>{ev.role || '—'}</span> ({ev.auth_method || 'api_key'})
-                        </div>
-                      </td>
-
-                      <td className="py-2.5 px-3 max-w-[270px]">
-                        <div className="truncate">
-                          <span className="text-cyan-300 font-semibold mr-1.5">{ev.method}</span>
-                          <span className="text-slate-200">{ev.path}</span>
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          upstream: {ev.upstream || '—'}
-                          {ev.is_streaming && (
-                            <span className="ml-1.5 text-emerald-400">[SSE]</span>
-                          )}
-                        </div>
-                      </td>
-
-                      <td className="py-2.5 px-3">
-                        <div className="text-slate-200">{ev.model || '—'}</div>
-                        {findings.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {findings.map((f) => (
-                              <span
-                                key={f.rule_id}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px]"
-                              >
-                                <ShieldAlert className="w-2.5 h-2.5" />
-                                {f.rule_id}×{f.count}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                        <div className="text-slate-100">
-                          {formatNumber(ev.total_tokens)} tok
-                        </div>
-                        <div className="text-[10px] text-cyan-300">
-                          {formatUSD(ev.cost_usd)} / {formatJPY(ev.cost_jpy)}
-                        </div>
-                      </td>
-
-                      <td className="py-2.5 px-3 text-right text-emerald-300 whitespace-nowrap">
-                        {formatLatency(ev.latency_ms)}
-                      </td>
-
-                      <td className="py-2.5 px-3 text-center">
+                      <td style={{ whiteSpace: 'nowrap', borderLeft: isSelected ? '2px solid var(--accent-solid)' : '2px solid transparent' }}>
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectEvent(ev);
-                          }}
-                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 cursor-pointer"
-                          title="Inspect DLP & Request Telemetry"
+                          onClick={() => onSelectEvent(ev)}
+                          className="ui-row-link-btn font-code"
+                          style={{ fontSize: 'var(--text-sm)', color: 'var(--fg-muted)' }}
+                          aria-label={t(`Inspect request ${ev.request_id || ev.id}`, `リクエスト ${ev.request_id || ev.id} の詳細を表示`)}
                         >
-                          <Eye className="w-3.5 h-3.5" />
+                          {formatTimeShort(ev.timestamp)}
                         </button>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: verdict.textColor, fontWeight: verdict.weight }}>
+                          <span className={`ui-dot ${verdict.dotClass}`} />
+                          <span>{isJa ? verdict.jaLabel : verdict.enLabel}</span>
+                        </span>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <span style={{ fontWeight: 500 }}>{ev.tenant_id || 'default'}</span>
+                        <span style={{ color: 'var(--fg-muted)' }}>{' / '}{ev.user_id || 'anonymous'} ({ev.role || 'user'})</span>
+                      </td>
+                      <td className="font-code" style={{ fontSize: 'var(--text-sm)', maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${ev.method} ${ev.path}`}>
+                        <span style={{ color: 'var(--fg-secondary)' }}>{ev.method}</span>{' '}
+                        <span>{ev.path}</span>
+                        {ev.is_streaming && (
+                          <span style={{ color: 'var(--fg-muted)', marginLeft: '6px', fontSize: 'var(--text-xs)' }}>SSE</span>
+                        )}
+                      </td>
+                      <td style={{ color: 'var(--fg-secondary)', whiteSpace: 'nowrap' }}>{ev.model || '—'}</td>
+                      <td className="is-right tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+                        <span
+                          style={{
+                            color: ev.action === 'dlp_blocked' ? 'var(--danger-fg)' : hitCount > 0 ? 'var(--warning-fg)' : 'var(--fg-disabled)',
+                            fontWeight: hitCount > 0 || ev.action === 'dlp_blocked' ? 500 : 400,
+                          }}
+                        >
+                          {formatNumber(hitCount)}
+                        </span>
+                      </td>
+                      <td className="is-right tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+                        <span>{formatNumber(ev.total_tokens)}</span>
+                        <span style={{ color: 'var(--fg-muted)', fontSize: 'var(--text-sm)', marginLeft: '6px' }}>
+                          {isJa ? formatJPY(evJpy) : formatUSD(ev.cost_usd)}
+                        </span>
+                      </td>
+                      <td className="is-right tabular-nums" style={{ whiteSpace: 'nowrap', color: ev.latency_ms > 2000 ? 'var(--warning-fg)' : 'var(--fg-secondary)' }}>
+                        {formatLatency(ev.latency_ms)}
                       </td>
                     </tr>
                   );
@@ -391,231 +385,169 @@ export const LiveAuditTab: React.FC<LiveAuditTabProps> = ({
             </table>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Slide-Over DLP & Request Inspector Drawer */}
       {selectedEvent && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex justify-end">
-          <div className="bg-slate-900 border-l border-slate-700 w-full max-w-3xl h-full overflow-y-auto p-6 shadow-2xl space-y-5">
-            {/* Drawer Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded border font-mono text-xs font-semibold ${
-                      getActionBadge(selectedEvent.action).classes
-                    }`}
-                  >
-                    HTTP {selectedEvent.status_code} ·{' '}
-                    {getActionBadge(selectedEvent.action).label}
-                  </span>
-                  {selectedEvent.is_streaming && (
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[11px]">
-                      SSE Stream
-                    </span>
-                  )}
-                </div>
+        <div
+          className="fixed inset-0 z-50 flex justify-end"
+          style={{ backgroundColor: 'var(--bg-backdrop)' }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('Request & DLP Inspector', 'リクエスト & DLP インスペクタ')}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '720px',
+              height: '100%',
+              overflowY: 'auto',
+              backgroundColor: 'var(--bg-surface)',
+              borderLeft: '1px solid var(--border-default)',
+              boxShadow: 'var(--shadow-modal)',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <div className="flex items-start justify-between gap-3" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-default)' }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                {(() => {
+                  const v = getVerdictMeta(selectedEvent.action, selectedEvent.status_code);
+                  return (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-base)', fontWeight: 600, color: v.textColor }}>
+                        <span className={`ui-dot ${v.dotClass}`} />
+                        <span>HTTP {isJa ? v.jaLabel : v.enLabel}</span>
+                      </span>
+                      {selectedEvent.is_streaming && (
+                        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--fg-muted)' }}>· SSE Stream</span>
+                      )}
+                    </div>
+                  );
+                })()}
 
-                <div className="mt-2 flex items-center gap-2 font-mono text-xs text-slate-300">
-                  <span>Request ID:</span>
-                  <code className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-cyan-300">
+                <div className="flex flex-wrap items-center gap-2" style={{ marginTop: '8px', fontSize: 'var(--text-sm)' }}>
+                  <span style={{ color: 'var(--fg-muted)' }}>Request ID:</span>
+                  <code className="font-code" style={{ color: 'var(--fg-primary)', wordBreak: 'break-all' }}>
                     {selectedEvent.request_id}
                   </code>
                   <button
                     type="button"
-                    onClick={() => handleCopyReqId(selectedEvent.request_id)}
-                    className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                    title="Copy Request ID"
+                    onClick={() => void handleCopyReqId(selectedEvent.request_id)}
+                    className="ui-btn ui-btn-sm ui-btn-ghost"
+                    style={{ height: '24px', padding: '0 6px' }}
+                    aria-label={t('Copy Request ID', 'リクエストIDをコピー')}
                   >
-                    {copiedReqId ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
+                    {copiedReqId ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
                   </button>
                 </div>
-                <div className="mt-1 text-[11px] font-mono text-slate-400">
-                  {formatDateTime(selectedEvent.timestamp)} · Client IP:{' '}
-                  {selectedEvent.client_ip || '127.0.0.1'}
+
+                <div className="font-code" style={{ marginTop: '4px', fontSize: 'var(--text-xs)', color: 'var(--fg-muted)' }}>
+                  {formatDateTime(selectedEvent.timestamp)} · IP {selectedEvent.client_ip || '127.0.0.1'}
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onSelectEvent(null)}
-                className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
+              <button type="button" onClick={() => onSelectEvent(null)} className="ui-btn ui-btn-sm ui-btn-secondary" aria-label={t('Close inspector', 'インスペクタを閉じる')}>
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Block Reason Alert if Blocked */}
             {selectedEvent.block_reason && (
-              <div className="rounded-xl bg-rose-950/60 border border-rose-500/40 p-3.5 text-xs font-mono text-rose-200">
-                <strong className="text-rose-300">
-                  {t('Guardrail Block Reason:', 'ガードレール遮断理由:')}
-                </strong>{' '}
-                {selectedEvent.block_reason}
+              <div style={{ padding: '12px 20px', backgroundColor: 'var(--bg-inset)', borderBottom: '1px solid var(--border-default)', borderLeft: '2px solid var(--danger-solid)' }}>
+                <span style={{ fontWeight: 600, color: 'var(--danger-fg)', marginRight: '8px' }}>{t('Block Reason:', '遮断理由:')}</span>
+                <span style={{ color: 'var(--fg-primary)', wordBreak: 'break-word' }}>{selectedEvent.block_reason}</span>
               </div>
             )}
 
-            {/* Metadata Grid: Principal & Upstream/Token Accounting */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Principal Card */}
-              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2 text-xs font-mono">
-                <div className="text-slate-400 font-sans font-semibold text-xs mb-1">
-                  {t('Authenticated Principal', '認証済みプリンシパル情報')}
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">User ID:</span>
-                  <span className="text-slate-100">{selectedEvent.user_id || 'anonymous'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Tenant ID:</span>
-                  <span className="text-cyan-300">{selectedEvent.tenant_id || '—'}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-400">RBAC Role:</span>
-                  <span
-                    className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${getRoleBadgeClass(
-                      selectedEvent.role
-                    )}`}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-default)' }}>
+              {[
+                { label: t('User ID', 'ユーザーID'), value: selectedEvent.user_id || 'anonymous', mono: false },
+                { label: t('Tenant & Role', 'テナント / ロール'), value: `${selectedEvent.tenant_id || '—'} · ${selectedEvent.role || '—'} (${selectedEvent.auth_method || 'api_key'})`, mono: false },
+                { label: t('Endpoint', 'エンドポイント'), value: `${selectedEvent.method} ${selectedEvent.path}`, mono: true },
+                { label: t('Upstream / Model', '上流 / モデル'), value: `${selectedEvent.upstream || '—'} / ${selectedEvent.model || '—'}`, mono: false },
+                {
+                  label: t('Tokens (In + Out)', 'トークン (入力 + 出力)'),
+                  value: `${formatNumber(selectedEvent.prompt_tokens)} + ${formatNumber(selectedEvent.completion_tokens)} = ${formatNumber(selectedEvent.total_tokens)}`,
+                  mono: false,
+                  tabular: true,
+                },
+                {
+                  label: t('Cost & Latency', 'コスト & 遅延'),
+                  value: `${formatUSD(selectedEvent.cost_usd)} (${formatJPY(selectedEvent.cost_jpy ?? selectedEvent.cost_usd * fxRate)}) · ${formatLatency(selectedEvent.latency_ms)}`,
+                  mono: false,
+                  tabular: true,
+                },
+              ].map((item) => (
+                <div key={item.label} style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--fg-muted)' }}>{item.label}</div>
+                  <div
+                    className={item.mono ? 'font-code' : item.tabular ? 'tabular-nums' : undefined}
+                    style={{ fontSize: 'var(--text-dense)', color: 'var(--fg-primary)', fontWeight: 500, overflowWrap: 'anywhere' }}
                   >
-                    {selectedEvent.role || '—'}
-                  </span>
+                    {item.value}
+                  </div>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Auth Method:</span>
-                  <span className="text-emerald-300">{selectedEvent.auth_method || 'api_key'}</span>
-                </div>
-              </div>
-
-              {/* Upstream, Model & Cost Accounting Card */}
-              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2 text-xs font-mono">
-                <div className="text-slate-400 font-sans font-semibold text-xs mb-1">
-                  {t('Upstream, Tokens & Cost Ledger', '上流・トークン・コスト会計')}
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-400">Route:</span>
-                  <span className="text-slate-100 truncate">
-                    <strong className="text-cyan-300">{selectedEvent.method}</strong>{' '}
-                    {selectedEvent.path}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Upstream / Model:</span>
-                  <span className="text-slate-200">
-                    {selectedEvent.upstream || '—'} /{' '}
-                    <strong className="text-indigo-300">{selectedEvent.model || '—'}</strong>
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Tokens (In/Out/Total):</span>
-                  <span className="text-slate-100">
-                    {formatNumber(selectedEvent.prompt_tokens)} +{' '}
-                    {formatNumber(selectedEvent.completion_tokens)} ={' '}
-                    <strong>{formatNumber(selectedEvent.total_tokens)}</strong>
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Cost & Latency:</span>
-                  <span>
-                    <strong className="text-cyan-300">{formatUSD(selectedEvent.cost_usd)}</strong> (
-                    {formatJPY(selectedEvent.cost_jpy)}) ·{' '}
-                    <strong className="text-emerald-300">
-                      {formatLatency(selectedEvent.latency_ms)}
-                    </strong>
-                  </span>
-                </div>
-              </div>
+              ))}
             </div>
 
-            {/* Matched DLP Findings */}
-            <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4 text-amber-400" />
-                  {t(
-                    'Matched DLP Secret & PII Detectors',
-                    '検出された DLP 機密・個人情報ルール'
-                  )}
-                </h4>
-                <span className="text-[11px] font-mono text-slate-400">
-                  {(selectedEvent.dlp_findings ?? []).length} rules matched
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-default)' }}>
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <h3 style={{ margin: 0, fontSize: 'var(--text-base)', fontWeight: 600 }}>
+                  {t('Matched DLP Detectors', '検出された DLP ルール')}
+                </h3>
+                <span className="tabular-nums" style={{ fontSize: 'var(--text-sm)', color: 'var(--fg-muted)' }}>
+                  {(selectedEvent.dlp_findings ?? []).length} {t('rules', '件')}
                 </span>
               </div>
 
               {(selectedEvent.dlp_findings ?? []).length === 0 ? (
-                <div className="text-xs text-slate-500 font-mono">
-                  {t(
-                    'No sensitive secrets or PII patterns detected in this request payload.',
-                    'このリクエストでは機密キーや個人情報パターンは検出されませんでした。'
-                  )}
+                <div style={{ color: 'var(--fg-muted)' }}>
+                  {t('No secret or PII patterns matched in this request.', 'このリクエストでは機密キー・個人情報パターンは検出されませんでした。')}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {(selectedEvent.dlp_findings ?? []).map((f) => (
-                    <div
-                      key={f.rule_id}
-                      className="rounded-lg bg-slate-900 border border-amber-500/30 p-3 text-xs font-mono space-y-1"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-amber-300">{f.rule_id}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-200 text-[10px]">
-                          ×{f.count} ({f.category})
-                        </span>
-                      </div>
-                      <div className="text-slate-300 font-sans text-[11px]">{f.rule_name}</div>
-                      <div className="text-[11px] text-slate-400 break-all">
-                        {f.masked_sample} →{' '}
-                        <span className="text-emerald-300">{f.replacement}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <table className="ui-table" style={{ border: '1px solid var(--border-default)' }}>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('Rule ID', 'ルールID')}</th>
+                      <th scope="col">{t('Detector', '検出名')}</th>
+                      <th scope="col" className="is-right">{t('Hits', '件数')}</th>
+                      <th scope="col">{t('Replacement', '置換トークン')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(selectedEvent.dlp_findings ?? []).map((f) => (
+                      <tr key={f.rule_id}>
+                        <td className="font-code" style={{ fontSize: 'var(--text-sm)', color: 'var(--warning-fg)', fontWeight: 500 }}>{f.rule_id}</td>
+                        <td>{f.rule_name}</td>
+                        <td className="is-right tabular-nums">{formatNumber(f.count)}</td>
+                        <td className="font-code" style={{ fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)', wordBreak: 'break-all' }}>
+                          {f.masked_sample} → {f.replacement}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
 
-            {/* Side-by-Side Pre-Redaction Obfuscated Preview vs. Upstream Sanitized Payload */}
-            <div className="space-y-2.5">
-              <h4 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                <Download className="w-3.5 h-3.5 text-cyan-400" />
-                {t(
-                  'Side-by-Side Payload Diff: Pre-Redaction (Obfuscated Safe Preview) vs. Upstream Sanitized Payload',
-                  'ペイロード比較: マスク前プレビュー (安全難読化済) vs. 上流LLMへ転送されたサニタイズ済ペイロード'
-                )}
-              </h4>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                {/* Pre-Redaction Obfuscated Preview */}
-                <div className="rounded-xl bg-slate-950 border border-rose-500/30 p-3.5 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-mono">
-                    <span className="text-rose-300 font-semibold">
-                      {t('1. Pre-Redaction Obfuscated Preview', '1. マスク前 (安全部分難読化プレビュー)')}
-                    </span>
-                    <span className="text-slate-500">Zero Raw Secrets Stored</span>
+            <div style={{ padding: '16px 20px', flex: 1 }}>
+              <h3 style={{ margin: '0 0 10px', fontSize: 'var(--text-base)', fontWeight: 600 }}>
+                {t('Before / After Payload Diff', 'DLP マスク前後ペイロード比較')}
+              </h3>
+              <div className="gk-diff-grid">
+                <div className="gk-diff-pane">
+                  <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--fg-secondary)', marginBottom: '6px' }}>
+                    {t('Before — Pre-DLP Safe Preview', 'マスク前 (安全部分難読化プレビュー)')}
                   </div>
-                  <pre className="text-xs font-mono text-slate-300 whitespace-pre-wrap break-all leading-relaxed max-h-64 overflow-y-auto">
-                    {selectedEvent.original_preview ||
-                      t('(No request body preview recorded)', '(プレビューなし)')}
+                  <pre className="font-code" style={{ margin: 0, fontSize: 'var(--text-sm)', lineHeight: '1.45', color: 'var(--fg-secondary)', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: '260px', overflowY: 'auto' }}>
+                    {selectedEvent.original_preview || t('(No request body preview recorded)', '(プレビューなし)')}
                   </pre>
                 </div>
-
-                {/* Upstream Sanitized Payload */}
-                <div className="rounded-xl bg-slate-950 border border-emerald-500/30 p-3.5 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-mono">
-                    <span className="text-emerald-300 font-semibold">
-                      {t(
-                        '2. Upstream Sanitized Payload ([REDACTED:...])',
-                        '2. 上流受信サニタイズ済ペイロード ([REDACTED:...])'
-                      )}
-                    </span>
-                    <span className="text-emerald-400">Forwarded Safely</span>
+                <div className="gk-diff-pane">
+                  <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--fg-primary)', marginBottom: '6px' }}>
+                    {t('After — Sanitized Payload Sent Upstream', 'マスク後 (上流転送ペイロード)')}
                   </div>
-                  <div className="text-xs font-mono text-slate-200 whitespace-pre-wrap break-all leading-relaxed max-h-64 overflow-y-auto">
-                    {renderHighlightedRedactions(
-                      selectedEvent.redacted_preview || selectedEvent.original_preview
-                    )}
+                  <div className="font-code" style={{ fontSize: 'var(--text-sm)', lineHeight: '1.45', color: 'var(--fg-primary)', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: '260px', overflowY: 'auto' }}>
+                    {renderHighlightedRedactions(selectedEvent.redacted_preview || selectedEvent.original_preview)}
                   </div>
                 </div>
               </div>

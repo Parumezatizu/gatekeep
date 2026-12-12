@@ -31,7 +31,6 @@ export function formatJPY(jpy: number | undefined | null): string {
 
 export function formatLatency(ms: number | undefined | null): string {
   const val = ms ?? 0;
-  if (val < 1 && val > 0) return `${val.toFixed(2)} ms`;
   return `${val.toFixed(2)} ms`;
 }
 
@@ -87,94 +86,103 @@ export function formatUptime(sec: number | undefined | null): string {
   return `${rem}s`;
 }
 
-export interface ActionBadgeStyle {
-  label: string;
+export interface VerdictMeta {
+  dotClass: 'ui-dot-success' | 'ui-dot-warning' | 'ui-dot-danger' | 'ui-dot-neutral';
+  textColor: string;
+  weight: 400 | 500;
+  enLabel: string;
   jaLabel: string;
-  classes: string;
-  dotClass: string;
 }
 
-export function getActionBadge(action: ActionStatus | string): ActionBadgeStyle {
+/**
+ * Playbook-compliant verdict representation:
+ * 6px solid status dot + plain text contrast (zero translucent colored border chips).
+ */
+export function getVerdictMeta(action: ActionStatus | string, statusCode?: number): VerdictMeta {
+  const code = statusCode || 200;
   switch (action) {
     case 'allowed':
       return {
-        label: 'ALLOWED',
-        jaLabel: '許可 (通過)',
-        classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-        dotClass: 'bg-emerald-400',
+        dotClass: 'ui-dot-success',
+        textColor: 'var(--fg-primary)',
+        weight: 400,
+        enLabel: `${code} Allowed`,
+        jaLabel: `${code} 許可`,
       };
     case 'dlp_redacted':
       return {
-        label: 'DLP REDACTED',
-        jaLabel: 'DLP 自動マスク',
-        classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-        dotClass: 'bg-amber-400',
+        dotClass: 'ui-dot-warning',
+        textColor: 'var(--warning-fg)',
+        weight: 500,
+        enLabel: `${code} DLP Redacted`,
+        jaLabel: `${code} DLP マスク`,
       };
     case 'dlp_blocked':
       return {
-        label: 'DLP BLOCKED',
-        jaLabel: 'DLP 遮断',
-        classes: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
-        dotClass: 'bg-rose-400',
+        dotClass: 'ui-dot-danger',
+        textColor: 'var(--danger-fg)',
+        weight: 500,
+        enLabel: `${code} DLP Blocked`,
+        jaLabel: `${code} DLP 遮断`,
       };
     case 'quota_exceeded':
       return {
-        label: 'QUOTA EXCEEDED',
-        jaLabel: '予算上限超過',
-        classes: 'bg-orange-500/15 text-orange-300 border-orange-500/35',
-        dotClass: 'bg-orange-400',
+        dotClass: 'ui-dot-warning',
+        textColor: 'var(--warning-fg)',
+        weight: 500,
+        enLabel: `${code} Quota Limit`,
+        jaLabel: `${code} 予算上限`,
       };
     case 'breaker_tripped':
       return {
-        label: 'BREAKER TRIPPED',
-        jaLabel: '暴走ループ遮断',
-        classes: 'bg-rose-500/20 text-rose-200 border-rose-400/40',
-        dotClass: 'bg-rose-400',
+        dotClass: 'ui-dot-danger',
+        textColor: 'var(--danger-fg)',
+        weight: 500,
+        enLabel: `${code} Loop Breaker`,
+        jaLabel: `${code} ループ遮断`,
       };
     case 'rbac_denied':
       return {
-        label: 'RBAC DENIED',
-        jaLabel: 'RBAC 権限拒否',
-        classes: 'bg-purple-500/15 text-purple-300 border-purple-500/35',
-        dotClass: 'bg-purple-400',
+        dotClass: 'ui-dot-danger',
+        textColor: 'var(--danger-fg)',
+        weight: 500,
+        enLabel: `${code} RBAC Denied`,
+        jaLabel: `${code} 権限拒否`,
       };
     case 'auth_failed':
       return {
-        label: 'AUTH FAILED',
-        jaLabel: '認証失敗',
-        classes: 'bg-red-500/15 text-red-300 border-red-500/35',
-        dotClass: 'bg-red-400',
+        dotClass: 'ui-dot-danger',
+        textColor: 'var(--danger-fg)',
+        weight: 500,
+        enLabel: `${code} Auth Failed`,
+        jaLabel: `${code} 認証失敗`,
+      };
+    case 'upstream_error':
+      return {
+        dotClass: 'ui-dot-danger',
+        textColor: 'var(--danger-fg)',
+        weight: 500,
+        enLabel: `${code} Upstream Error`,
+        jaLabel: `${code} 上流エラー`,
       };
     default:
       return {
-        label: String(action || 'UNKNOWN').toUpperCase(),
-        jaLabel: String(action || 'UNKNOWN').toUpperCase(),
-        classes: 'bg-slate-700/40 text-slate-300 border-slate-600/40',
-        dotClass: 'bg-slate-400',
+        dotClass: code >= 400 ? 'ui-dot-danger' : 'ui-dot-neutral',
+        textColor: code >= 400 ? 'var(--danger-fg)' : 'var(--fg-secondary)',
+        weight: code >= 400 ? 500 : 400,
+        enLabel: `${code} ${String(action || 'Unknown')}`,
+        jaLabel: `${code} ${String(action || '不明')}`,
       };
-  }
-}
-
-export function getRoleBadgeClass(role: string): string {
-  switch (role) {
-    case 'admin':
-      return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35';
-    case 'developer':
-      return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35';
-    case 'viewer':
-      return 'bg-slate-700/50 text-slate-300 border-slate-600/50';
-    default:
-      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
   }
 }
 
 /**
- * Safely renders text while highlighting `[REDACTED:...]` tokens as high-contrast badges
- * with ZERO dangerouslySetInnerHTML (100% XSS-free React nodes).
+ * Safely renders text while emphasizing `[REDACTED:...]` tokens using neutral surface
+ * + semantic warning text color (zero dangerouslySetInnerHTML, zero translucent border chip).
  */
 export function renderHighlightedRedactions(text: string | undefined | null): React.ReactNode {
   if (!text) {
-    return <span className="text-slate-500 italic">(empty payload)</span>;
+    return <span style={{ color: 'var(--fg-disabled)' }}>(empty payload)</span>;
   }
   const parts = text.split(/(\[REDACTED:[A-Z0-9_]+\])/g);
   return parts.map((part, idx) => {
@@ -182,7 +190,16 @@ export function renderHighlightedRedactions(text: string | undefined | null): Re
       return (
         <span
           key={idx}
-          className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40 font-mono text-[11px] font-semibold"
+          className="font-code"
+          style={{
+            display: 'inline-block',
+            padding: '0 4px',
+            margin: '0 2px',
+            borderRadius: 'var(--radius-xs)',
+            backgroundColor: 'var(--bg-subtle)',
+            color: 'var(--warning-fg)',
+            fontWeight: 500,
+          }}
         >
           {part}
         </span>
