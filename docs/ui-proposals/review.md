@@ -6,10 +6,10 @@
   2. `design-playbook/ANTI_SLOP_PLAYBOOK.md`
   3. `design-playbook/DESKTOP_PRO_TOOL_PLAYBOOK.md`
   4. `design-playbook/TOKEN_CHEATSHEET.css`（`web/src/tokens.css` へ統合済）
-- **監査対象実機スクリーンショット（Windows PC 実機 Google Chrome + Playwright `1440×900` 撮影）**:
-  - 案A (`Clean Light SaaS`): `docs/ui-proposals/proposal-a-light.png` (`web/src/proposals/ProposalALight.tsx`)
-  - 案B (`Neutral Dark Ops`): `docs/ui-proposals/proposal-b-dark.png` (`web/src/proposals/ProposalBDark.tsx`)
-  - 案C (`Dense Pro Instrument`): `docs/ui-proposals/proposal-c-instrument.png` (`web/src/proposals/ProposalCInstrument.tsx`)
+- **監査対象実機スクリーンショット（Windows PC 実機 Google Chrome + Playwright `1440×900` 撮影。旧画像はGit履歴に保存）**:
+  - 案A (`Clean Light SaaS`): (`web/src/proposals/ProposalALight.tsx`)
+  - 案B (`Neutral Dark Ops`): (`web/src/proposals/ProposalBDark.tsx`)
+  - 案C (`Dense Pro Instrument`): (`web/src/proposals/ProposalCInstrument.tsx`)
 - **監査体制**: 実装隊から完全に分離された読み取り専用の独立UI・規約監査サブエージェントによる実画像ピクセル計測＋ソースコード静的機械監査
 
 ---
@@ -52,7 +52,7 @@
 
 ## 4. 各案の実機スクリーンショット目視監査詳細 ＆ 改善事項
 
-### 案A：`Clean Light SaaS`（`proposal-a-light.png` — 86点 / 最優秀案）
+### 案A：`Clean Light SaaS`（86点 / 最優秀案）
 - **視覚・構造評価**:
   - Light トークン（`--bg-canvas` `#f8f9fa` / `--bg-surface` `#ffffff` / `1px` 2段階ヘアライン罫線 / 角丸 `6px`）を用いた左 `232px` サイドバー＋上部 `48px` ヘッダー＋12カラムグリッドの王道構成。
   - 無彩色面積比 `96.11%`、二重ボーダー `0箇所`、ECharts の折れ線＋DLP/Blockバーと軸ラベル（`11px`、`hideOverlap: true`）の文字被りも `0箇所`。旧UIの最大の問題であった「半透明バッジ乱立」「ドーナツグラフ文字切れ」「モノスペース乱用」「言い訳サブタイトル」が完全に一掃されている。
@@ -61,13 +61,13 @@
   2. **中段左右カード高の同期（チャート下 `67px` 空白と下端行切断の同時解消）**: 右カラム `Model Usage` をコンパクトな1行テーブル/水平バー構成に引き締め、左カラム `<EChart>` コンテナを `flex: 1` でカード高に動的フィットさせることで、下部空白をゼロにしつつファーストビュー内の監査ログ可視行数を増やす。
   3. **Dark切替時のECharts連動**: `data-theme="dark"` 切替時に `tokens.css` の純無彩色 Dark トークン（OKLCH ΔL ≈ 0.03〜0.06、青み・発光ゼロ）と連動して ECharts の軸線・グリッド線・ツールチップ配色も自動切替する。
 
-### 案B：`Neutral Dark Ops`（`proposal-b-dark.png` — 78点）
+### 案B：`Neutral Dark Ops`（78点）
 - **視覚・構造評価**:
   - ネオンシアンや青みスレートを一切排した純無彩色ダーク（実測無彩色面積比 `96.41%`）と、`--bg-inset` 凹みプロット面による階層表現は `ANTI_SLOP_PLAYBOOK.md` §5 の理想形に近い。
 - **不採用（ベース非採用）理由と知見の活用**:
   - コンポーネントルートに Dark CSS変数をインライン注入しているため Light テーマへの自然切替が阻害されていること、および右モデル列の3段組レイアウト（高さ `429px`）が左チャート凹み枠内に計 `121px` の黒余白を生み監査テーブルを5行へ圧迫していることから単体採用は見送る。ただし、`tokens.css` の `[data-theme="dark"]` 適用時の面階層・コントラスト調整（グリッド線が消えない明度確保）および監査イベントのクイックフィルタ設計は Phase 4 に取り入れる。
 
-### 案C：`Dense Pro Instrument`（`proposal-c-instrument.png` — 82点）
+### 案C：`Dense Pro Instrument`（82点）
 - **視覚・構造評価**:
   - `DESKTOP_PRO_TOOL_PLAYBOOK.md` に準拠した角丸 `0〜4px`・`40px` 単一トップバー・隙間ない `1px` 罫線ペイン分割により、`1440×900` 1画面に KPI 6指標・ステップ波形・モデル帰属表・監査ログ **15行** を完全収容した高密度設計はインフラ計器盤として極めて水準が高い。
 - **不採用（ベース非採用）理由と知見の活用**:

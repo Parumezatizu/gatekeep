@@ -27,8 +27,8 @@ type fakeStore struct {
 	audits []types.AuditEvent
 }
 
-func (s *fakeStore) Close() error                                              { return nil }
-func (s *fakeStore) UpsertTenant(context.Context, types.TenantRecord) error    { return nil }
+func (s *fakeStore) Close() error                                           { return nil }
+func (s *fakeStore) UpsertTenant(context.Context, types.TenantRecord) error { return nil }
 func (s *fakeStore) ListTenants(context.Context, float64) ([]types.TenantRecord, error) {
 	return nil, nil
 }
@@ -41,15 +41,15 @@ func (s *fakeStore) UpdateTenantQuota(context.Context, string, int64, int64, flo
 func (s *fakeStore) RecordUsage(context.Context, string, string, string, int64, int64, float64) error {
 	return nil
 }
-func (s *fakeStore) ResetTenantUsage(context.Context, string) error              { return nil }
+func (s *fakeStore) ResetTenantUsage(context.Context, string) error               { return nil }
 func (s *fakeStore) UpsertBootstrapKey(context.Context, types.APIKeyRecord) error { return nil }
-func (s *fakeStore) CreateAPIKey(context.Context, types.APIKeyRecord) error      { return nil }
-func (s *fakeStore) ListAPIKeys(context.Context) ([]types.APIKeyRecord, error)   { return nil, nil }
+func (s *fakeStore) CreateAPIKey(context.Context, types.APIKeyRecord) error       { return nil }
+func (s *fakeStore) ListAPIKeys(context.Context) ([]types.APIKeyRecord, error)    { return nil, nil }
 func (s *fakeStore) LookupAPIKeyByHash(context.Context, string) (*types.APIKeyRecord, error) {
 	return nil, nil
 }
-func (s *fakeStore) TouchAPIKey(context.Context, string) error                   { return nil }
-func (s *fakeStore) RevokeAPIKey(context.Context, string) error                  { return nil }
+func (s *fakeStore) TouchAPIKey(context.Context, string) error                    { return nil }
+func (s *fakeStore) RevokeAPIKey(context.Context, string) error                   { return nil }
 func (s *fakeStore) UpsertLocalUser(context.Context, types.LocalUserRecord) error { return nil }
 func (s *fakeStore) GetLocalUser(context.Context, string) (*types.LocalUserRecord, error) {
 	return nil, nil
@@ -76,6 +76,34 @@ func (s *fakeStore) lastAudit() types.AuditEvent {
 		return types.AuditEvent{}
 	}
 	return s.audits[len(s.audits)-1]
+}
+
+// auditForRequest returns the audit event matching the given request ID, polling briefly
+// in case the server-side audit persistence runs right after the response body is closed.
+func (s *fakeStore) auditForRequest(requestID string) types.AuditEvent {
+	if requestID == "" {
+		return types.AuditEvent{}
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s.mu.Lock()
+		for i := len(s.audits) - 1; i >= 0; i-- {
+			if s.audits[i].RequestID == requestID {
+				ev := s.audits[i]
+				s.mu.Unlock()
+				return ev
+			}
+		}
+		s.mu.Unlock()
+		if time.Now().After(deadline) {
+			return types.AuditEvent{}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func auditForResp(st *fakeStore, resp *http.Response) types.AuditEvent {
+	return st.auditForRequest(resp.Header.Get("X-GateKeep-Request-ID"))
 }
 
 type fakeBroadcaster struct {
@@ -409,7 +437,7 @@ func TestProxySecurityPipelineAndStreaming(t *testing.T) {
 			t.Fatalf("request failed: %v", err)
 		}
 		r401.Body.Close()
-		if r401.StatusCode != http.StatusUnauthorized || st.lastAudit().Action != types.ActionAuthFailed {
+		if r401.StatusCode != http.StatusUnauthorized || auditForResp(st, r401).Action != types.ActionAuthFailed {
 			t.Fatalf("expected 401 ActionAuthFailed, got status=%d action=%s", r401.StatusCode, st.lastAudit().Action)
 		}
 
@@ -422,7 +450,7 @@ func TestProxySecurityPipelineAndStreaming(t *testing.T) {
 			t.Fatalf("request failed: %v", err)
 		}
 		r403.Body.Close()
-		if r403.StatusCode != http.StatusForbidden || st.lastAudit().Action != types.ActionRBACDenied {
+		if r403.StatusCode != http.StatusForbidden || auditForResp(st, r403).Action != types.ActionRBACDenied {
 			t.Fatalf("expected 403 ActionRBACDenied, got status=%d action=%s", r403.StatusCode, st.lastAudit().Action)
 		}
 
@@ -464,8 +492,8 @@ func TestProxySecurityPipelineAndStreaming(t *testing.T) {
 		if !strings.Contains(out.Echo.ReceivedPrompt, "[REDACTED:OPENAI_KEY]") {
 			t.Fatalf("expected [REDACTED:OPENAI_KEY] at upstream, got %q", out.Echo.ReceivedPrompt)
 		}
-		if st.lastAudit().Action != types.ActionDLPRedacted {
-			t.Fatalf("expected audit action dlp_redacted, got %s", st.lastAudit().Action)
+		if auditForResp(st, resp).Action != types.ActionDLPRedacted {
+			t.Fatalf("expected audit action dlp_redacted, got %s", auditForResp(st, resp).Action)
 		}
 
 		// Switch DLP to block mode
@@ -486,7 +514,7 @@ func TestProxySecurityPipelineAndStreaming(t *testing.T) {
 			t.Fatalf("dlp block req failed: %v", err)
 		}
 		rBlock.Body.Close()
-		if rBlock.StatusCode != http.StatusBadRequest || st.lastAudit().Action != types.ActionDLPBlocked {
+		if rBlock.StatusCode != http.StatusBadRequest || auditForResp(st, rBlock).Action != types.ActionDLPBlocked {
 			t.Fatalf("expected 400 ActionDLPBlocked, got status=%d action=%s", rBlock.StatusCode, st.lastAudit().Action)
 		}
 	})
@@ -516,7 +544,7 @@ func TestProxySecurityPipelineAndStreaming(t *testing.T) {
 				if resp.Header.Get("Retry-After") == "" {
 					t.Fatalf("expected Retry-After header on circuit breaker 429")
 				}
-				if st.lastAudit().Action != types.ActionBreakerTripped {
+				if auditForResp(st, resp).Action != types.ActionBreakerTripped {
 					t.Fatalf("expected ActionBreakerTripped, got %s", st.lastAudit().Action)
 				}
 			}
@@ -594,7 +622,7 @@ func TestProxySecurityPipelineAndStreaming(t *testing.T) {
 		if commitsAfter <= commitsBefore || !latestCommit.IsStreaming || latestCommit.TotalTokens <= 0 {
 			t.Fatalf("expected streaming TokenUsage committed, got %+v", latestCommit)
 		}
-		lastEv := st.lastAudit()
+		lastEv := auditForResp(st, resp)
 		if !lastEv.IsStreaming || lastEv.TotalTokens != latestCommit.TotalTokens || lastEv.CostUSD <= 0 {
 			t.Fatalf("expected streaming audit event with exact tokens & cost, got %+v", lastEv)
 		}

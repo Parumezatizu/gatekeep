@@ -37,8 +37,10 @@ jobs:
         run: |
           cd web
           npm ci
-          npx tsc --noEmit
+          npm test
           npm run build
+          git diff --exit-code -- dist
+          test -z "$(git ls-files --others --exclude-standard -- dist)"
 
       - name: Run Go Static Analysis (go vet)
         run: go vet ./...

@@ -92,9 +92,11 @@ docker compose up -d --build
 
 ### Option B: Pure-Go Single Static Binary (`CGO_ENABLED=0`)
 
+Git tracks `web/dist` for Go embedding. After UI changes, rebuild with the latest Node.js 22 and commit all generated additions and deletions with the source. CI checks for drift.
+
 ```bash
 # Build embedded React SPA + pure-Go static binaries
-cd web && npm ci && npm run build && cd ..
+cd web && npm ci && npm test && npm run build && cd ..
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./gatekeep ./cmd/gatekeep
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./mock-upstream ./cmd/mock-upstream
 

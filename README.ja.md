@@ -85,9 +85,11 @@ docker compose up -d --build
 
 ### 方法B: 純粋Goシングルバイナリ実行（`CGO_ENABLED=0`）
 
+Go バイナリに埋め込む `web/dist` は Git で管理します。管理画面を変更したら Node.js 22 の最新版で以下のビルドを実行し、生成物の追加・削除もソースと一緒にコミットしてください。CI は再ビルドして差分を検出します。
+
 ```bash
 # React管理UIのビルド + 純粋Go静的バイナリのコンパイル
-cd web && npm ci && npm run build && cd ..
+cd web && npm ci && npm test && npm run build && cd ..
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./gatekeep ./cmd/gatekeep
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./mock-upstream ./cmd/mock-upstream
 
